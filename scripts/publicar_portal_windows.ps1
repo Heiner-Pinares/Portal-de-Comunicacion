@@ -14,7 +14,7 @@ if ($env:DJANGO_DEBUG -ne "0") { throw "Para publicar configure DJANGO_DEBUG=0 e
 if ([string]::IsNullOrWhiteSpace($env:DJANGO_SECRET_KEY)) { throw "Para publicar configure una DJANGO_SECRET_KEY larga y aleatoria." }
 if ([string]::IsNullOrWhiteSpace($env:DJANGO_ALLOWED_HOSTS)) { throw "Para publicar configure DJANGO_ALLOWED_HOSTS con el nombre o IP del portal." }
 
-$CorreoHabilitado = @("1", "true", "yes", "si", "sí") -contains (($env:CORREO_ENABLED + "").Trim().ToLowerInvariant())
+$CorreoHabilitado = @("1", "true", "yes", "si") -contains (($env:CORREO_ENABLED + "").Trim().ToLowerInvariant())
 if ($CorreoHabilitado) {
     $Required = @("CORREO_SSH_HOST", "CORREO_SSH_USER", "CORREO_REMITENTE_EMAIL", "PORTAL_PUBLIC_URL")
     $Missing = @($Required | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
@@ -23,20 +23,20 @@ if ($CorreoHabilitado) {
     $KnownHosts = if ($env:CORREO_SSH_KNOWN_HOSTS) { $env:CORREO_SSH_KNOWN_HOSTS } else { Join-Path $ProjectRoot "secrets\correo_known_hosts" }
     foreach ($Path in @($PasswordFile, $KnownHosts)) {
         if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Get-Item -LiteralPath $Path).Length -eq 0) {
-            throw "Correo habilitado pero falta preparar $Path. La publicación fue detenida."
+            throw "Correo habilitado pero falta preparar $Path. La publicacion fue detenida."
         }
     }
-    Write-Host "Configuración e identidad SSH de correo presentes."
+    Write-Host "Configuracion e identidad SSH de correo presentes."
 }
 
 Push-Location $ProjectRoot
 try {
     & $Python manage.py check
-    if ($LASTEXITCODE -ne 0) { throw "Django check falló." }
+    if ($LASTEXITCODE -ne 0) { throw "Django check fallo." }
     & $Python manage.py migrate --noinput
     if ($LASTEXITCODE -ne 0) { throw "Las migraciones fallaron." }
     & $Python manage.py collectstatic --noinput
-    if ($LASTEXITCODE -ne 0) { throw "collectstatic falló." }
+    if ($LASTEXITCODE -ne 0) { throw "collectstatic fallo." }
     Write-Host "Iniciando Portal GFAC en ${ListenAddress}:$Port."
     & $Waitress --listen="${ListenAddress}:$Port" portal_gfac.wsgi:application
     exit $LASTEXITCODE

@@ -123,9 +123,13 @@ El correo queda desactivado inicialmente. En PowerShell como administrador, desd
 
 ```powershell
 .\.venv\Scripts\pip.exe install -r requirements.txt
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\configurar_correo_windows.ps1" -ServiceAccount "DOMINIO\CuentaServicio"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\preparar_identidad_correo_windows.ps1" -ServiceAccount "DOMINIO\CuentaServicio" -SshHost "172.19.30.62" -ExpectedFingerprint "SHA256:HUELLA_APROBADA_POR_INFRAESTRUCTURA"
+whoami
+# Si el portal se ejecutara con esta misma cuenta, omita -ServiceAccount:
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\configurar_correo_windows.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\preparar_identidad_correo_windows.ps1" -SshHost "172.19.30.62" -ExpectedFingerprint "SHA256:HUELLA_APROBADA_POR_INFRAESTRUCTURA"
 ```
+
+Si el portal se ejecutará con otra cuenta, use exactamente el valor real entregado por `whoami` bajo esa cuenta, por ejemplo `-ServiceAccount "CLARO\C12345"`. `DOMINIO\CuentaServicio` es solo una descripción y no debe copiarse literalmente.
 
 Configure las variables en el entorno de la cuenta que ejecuta el portal:
 
