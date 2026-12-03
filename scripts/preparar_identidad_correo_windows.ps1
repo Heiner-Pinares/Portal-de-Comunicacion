@@ -1,0 +1,51 @@
+param(
+    [string]$ServiceAccount = "$env:USERDOMAIN\$env:USERNAME",
+    [string]$SshHost = $env:CORREO_SSH_HOST,
+    [int]$SshPort = $(if ($env:CORREO_SSH_PORT) { [int]$env:CORREO_SSH_PORT } else { 22 }),
+    [Parameter(Mandatory = $true)]
+    [string]$ExpectedFingerprint
+)
+
+$ErrorActionPreference = "Stop"
+$ProjectRoot = Split-Path -Parent $PSScriptRoot
+$SecretsDir = Join-Path $ProjectRoot "secrets"
+$KnownHostsPath = Join-Path $SecretsDir "correo_known_hosts"
+$TempPath = Join-Path $env:TEMP ("correo_known_hosts_" + [guid]::NewGuid().ToString("N"))
+
+function Assert-Administrator {
+    $Identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $Principal = [Security.Principal.WindowsPrincipal]::new($Identity)
+    if (-not $Principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw "Abra PowerShell como administrador para preparar la identidad SSH."
+    }
+}
+
+Assert-Administrator
+if ([string]::IsNullOrWhiteSpace($SshHost)) { throw "Indique -SshHost o configure CORREO_SSH_HOST." }
+if ($ExpectedFingerprint -notmatch '^SHA256:[A-Za-z0-9+/]+={0,2}$') {
+    throw "La huella debe tener formato SHA256:... y provenir de Infraestructura."
+}
+if (-not (Get-Command ssh-keyscan.exe -ErrorAction SilentlyContinue)) { throw "No se encontró ssh-keyscan.exe. Instale OpenSSH Client en Windows Server." }
+if (-not (Get-Command ssh-keygen.exe -ErrorAction SilentlyContinue)) { throw "No se encontró ssh-keygen.exe. Instale OpenSSH Client en Windows Server." }
+
+try {
+    $Keys = & ssh-keyscan.exe -T 10 -p $SshPort $SshHost 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $Keys) { throw "No se pudo obtener la clave pública de ${SshHost}:$SshPort." }
+    [IO.File]::WriteAllLines($TempPath, [string[]]$Keys, [Text.UTF8Encoding]::new($false))
+    $Fingerprints = & ssh-keygen.exe -lf $TempPath -E sha256
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo calcular la huella de la identidad obtenida." }
+    $Coincide = $Fingerprints | Where-Object { $_ -match [regex]::Escape($ExpectedFingerprint) }
+    if (-not $Coincide) {
+        throw "La clave presentada por el servidor no coincide con la huella aprobada. No se modificó known_hosts."
+    }
+
+    New-Item -ItemType Directory -Force -Path $SecretsDir | Out-Null
+    [IO.File]::WriteAllLines($KnownHostsPath, [string[]]$Keys, [Text.UTF8Encoding]::new($false))
+    & icacls $KnownHostsPath /inheritance:r /grant:r "${ServiceAccount}:(R)" "SYSTEM:(F)" "BUILTIN\Administrators:(F)" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "No se pudieron restringir los permisos de $KnownHostsPath." }
+    Write-Host "Identidad SSH verificada y guardada para $ServiceAccount."
+    Write-Host "Huella confirmada: $ExpectedFingerprint"
+}
+finally {
+    Remove-Item -LiteralPath $TempPath -Force -ErrorAction SilentlyContinue
+}

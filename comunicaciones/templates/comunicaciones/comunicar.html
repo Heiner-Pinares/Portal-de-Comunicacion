@@ -49,6 +49,33 @@
         <small>Todos los colaboradores de la Gerencia de Facturación a Clientes.</small>
       </label>
     </div>
+    <div class="destinatarios-correo" id="destinatarios-correo">
+      <div class="destinatarios-correo__cab">
+        <div>
+          <strong>Destinatarios del correo</strong>
+          <p>Elige si cada persona recibirá el mensaje directamente, en copia o no lo recibirá. Los correos se toman de la base de datos.</p>
+        </div>
+        <input type="search" id="buscar-destinatario" placeholder="Buscar persona, área o correo" aria-label="Buscar destinatario">
+      </div>
+      <div class="destinatarios-correo__resumen" id="resumen-destinatarios" aria-live="polite"></div>
+      <div class="destinatarios-lista" id="lista-destinatarios">
+        {% for fila in filas_destinatarios %}
+        <div class="destinatario-fila" data-jefatura="{% if fila.persona.es_jefatura %}1{% else %}0{% endif %}"
+             data-busqueda="{{ fila.persona.nombre|lower }} {{ fila.persona.area.nombre|lower }} {{ fila.persona.correo|default:''|lower }}">
+          <div class="destinatario-fila__persona">
+            <strong>{{ fila.persona.nombre }}</strong>
+            <small>{{ fila.persona.cargo|default:"Sin posición" }} · {{ fila.persona.area.nombre_corto }}</small>
+            {% if fila.persona.correo %}<span>{{ fila.persona.correo }}</span>{% else %}<span class="sin-correo">Sin correo registrado · no se enviará</span>{% endif %}
+          </div>
+          <div class="destinatario-fila__roles">{{ fila.campo }}</div>
+          {% if fila.campo.errors %}<p class="error">{{ fila.campo.errors.0 }}</p>{% endif %}
+        </div>
+        {% empty %}
+        <p class="destinatarios-vacio">No hay personas activas. Cárgalas desde Usuarios antes de enviar correos.</p>
+        {% endfor %}
+      </div>
+      <p class="ayuda">Esta selección se aplica cuando el medio «Correo electrónico» está marcado. La audiencia también controla quién puede ver la comunicación en el portal.</p>
+    </div>
   </section>
 
   {# ---------- 3. Medios ---------- #}

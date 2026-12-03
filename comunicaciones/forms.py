@@ -2,7 +2,7 @@ from django import forms
 from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm
 
-from .models import Area, Audiencia, Comunicacion, Medio, TipoComunicacion
+from .models import Area, Audiencia, Comunicacion, Destinatario, Medio, TipoComunicacion
 
 
 def tipos_del_portal():
@@ -12,6 +12,9 @@ def tipos_del_portal():
 
 
 FORMATOS_FLYER = ("png", "jpg", "jpeg")
+DESTINO_PARA = "PARA"
+DESTINO_CC = "CC"
+DESTINO_OMITIR = "OMITIR"
 
 
 class NuevaComunicacionForm(forms.ModelForm):
@@ -47,6 +50,28 @@ class NuevaComunicacionForm(forms.ModelForm):
         self.fields["audiencia"].choices = [(Audiencia.JEFATURAS, "Solo jefaturas"), (Audiencia.GERENCIA, "Toda la gerencia")]
         self.fields["area"].queryset = Area.objects.all()
         self.fields["area"].empty_label = "Elige el área"
+        audiencia = (self.data.get("audiencia") if self.is_bound else self.initial.get("audiencia")) or Audiencia.GERENCIA
+        self.personas_destino = list(
+            Destinatario.objects.filter(activo=True).select_related("area").order_by("-es_jefatura", "nombre")
+        )
+        self.filas_destinatarios = []
+        for persona in self.personas_destino:
+            nombre = f"destino_{persona.pk}"
+            permitida = audiencia == Audiencia.GERENCIA or persona.es_jefatura
+            inicial = DESTINO_PARA if permitida and persona.correo else DESTINO_OMITIR
+            self.fields[nombre] = forms.ChoiceField(
+                label=persona.nombre,
+                required=False,
+                initial=inicial,
+                disabled=not bool(persona.correo),
+                choices=[
+                    (DESTINO_PARA, "Para"),
+                    (DESTINO_CC, "CC"),
+                    (DESTINO_OMITIR, "No enviar"),
+                ],
+                widget=forms.RadioSelect(attrs={"class": "rol-correo"}),
+            )
+            self.filas_destinatarios.append({"persona": persona, "campo": self[nombre]})
 
     def clean_flyer(self):
         flyer = self.cleaned_data.get("flyer")
@@ -77,6 +102,31 @@ class NuevaComunicacionForm(forms.ModelForm):
                 datos["mensaje_whatsapp"] = ""
             if any(m.codigo == Medio.LANDING for m in medios) and not datos.get("flyer") and "flyer" not in self.errors:
                 self.add_error("flyer", "Para publicar en la Landing (SharePoint) sube el flyer en PNG o JPG.")
+        usa_correo = bool(medios and any(m.codigo == Medio.CORREO for m in medios))
+        audiencia = datos.get("audiencia")
+        seleccion_explicita = any(str(k).startswith("destino_") for k in self.data) if self.is_bound else False
+        para, copia = [], []
+        if usa_correo:
+            for persona in self.personas_destino:
+                permitida = audiencia == Audiencia.GERENCIA or persona.es_jefatura
+                campo = f"destino_{persona.pk}"
+                rol = datos.get(campo, DESTINO_OMITIR)
+                if not seleccion_explicita:
+                    rol = DESTINO_PARA if permitida and persona.correo else DESTINO_OMITIR
+                if rol in (DESTINO_PARA, DESTINO_CC) and not permitida:
+                    self.add_error(campo, "Esta persona no pertenece a la audiencia seleccionada.")
+                    continue
+                if rol in (DESTINO_PARA, DESTINO_CC) and not persona.correo:
+                    self.add_error(campo, "Esta persona no tiene correo registrado.")
+                    continue
+                if rol == DESTINO_PARA:
+                    para.append(persona)
+                elif rol == DESTINO_CC:
+                    copia.append(persona)
+            if not para:
+                self.add_error(None, "Selecciona al menos una persona en «Para» para enviar el correo.")
+        datos["destinatarios_para"] = para
+        datos["destinatarios_cc"] = copia
         return datos
 
 

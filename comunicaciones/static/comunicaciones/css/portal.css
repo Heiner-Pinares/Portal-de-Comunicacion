@@ -506,3 +506,35 @@ a.salir { text-decoration: none; }
 .subir-matriz strong { font-size: 15px; }
 .subir-matriz p { color: var(--texto-2); font-size: 13px; margin-top: 2px; }
 .subir-matriz input[type=file] { font-size: 13px; }
+
+/* ---------- Destinatarios directos y en copia ---------- */
+.destinatarios-correo { margin-top: 18px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--blanco); overflow: hidden; }
+.destinatarios-correo__cab { display: flex; align-items: center; gap: 18px; padding: 16px 18px; background: #f8f9fb; border-bottom: 1px solid var(--linea); }
+.destinatarios-correo__cab > div { flex: 1; }
+.destinatarios-correo__cab strong { font-size: 15px; }
+.destinatarios-correo__cab p { margin-top: 3px; color: var(--texto-2); font-size: 12.5px; line-height: 1.45; }
+.destinatarios-correo__cab input { width: min(100%, 260px); font-size: 13px; }
+.destinatarios-correo__resumen { padding: 9px 18px; color: var(--azul-osc); background: var(--azul-tinte); font-size: 12.5px; font-weight: 600; }
+.destinatarios-lista { max-height: 410px; overflow-y: auto; }
+.destinatario-fila { display: grid; grid-template-columns: minmax(240px, 1fr) auto; gap: 14px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--linea); }
+.destinatario-fila:last-child { border-bottom: 0; }
+.destinatario-fila__persona { min-width: 0; }
+.destinatario-fila__persona strong, .destinatario-fila__persona small, .destinatario-fila__persona span { display: block; }
+.destinatario-fila__persona strong { font-size: 13.5px; }
+.destinatario-fila__persona small { margin-top: 2px; color: var(--texto-2); font-size: 11.5px; }
+.destinatario-fila__persona span { margin-top: 3px; color: var(--azul-osc); font-size: 12px; overflow-wrap: anywhere; }
+.destinatario-fila__persona .sin-correo { color: var(--rojo); }
+.destinatario-fila__roles > div { display: flex; gap: 5px; }
+.destinatario-fila__roles label { display: flex; align-items: center; gap: 5px; padding: 6px 9px; border: 1px solid var(--linea); border-radius: 6px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.destinatario-fila__roles input { accent-color: var(--rojo); }
+.destinatario-fila__roles label:has(input:checked) { color: var(--rojo-osc); border-color: #efb7b3; background: var(--rojo-tinte); font-weight: 600; }
+.destinatario-fila__roles label:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.destinatarios-correo > .ayuda { margin: 0; padding: 10px 18px; border-top: 1px solid var(--linea); }
+.destinatarios-correo--inactivo .destinatarios-correo__resumen::after { content: " · activa Correo electrónico para usar esta selección"; color: var(--texto-2); font-weight: 400; }
+.destinatarios-vacio { padding: 18px; color: var(--texto-2); font-size: 13px; }
+@media (max-width: 760px) {
+  .destinatarios-correo__cab { align-items: stretch; flex-direction: column; }
+  .destinatarios-correo__cab input { width: 100%; }
+  .destinatario-fila { grid-template-columns: 1fr; }
+  .destinatario-fila__roles > div { flex-wrap: wrap; }
+}

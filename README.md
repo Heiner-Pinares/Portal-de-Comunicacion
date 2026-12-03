@@ -113,11 +113,48 @@ No se usa la dirección IP para identificar a las personas: en la red corporativ
 
 El portal no abre WhatsApp, porque en la red corporativa puede estar bloqueado. Al lanzar, el botón «Copiar mensaje» copia el texto con el formato de WhatsApp (el título entre asteriscos para la negrita y los emojis de la plantilla). La persona lo pega en el grupo y pulsa «Ya lo envié al grupo», que deja el envío registrado con fecha y hora. El enlace del mensaje termina en `?o=wa`, así se sabe quién llegó desde WhatsApp.
 
+## Correo corporativo seguro (SSH + sendmail)
+
+En «¿Para quién es?» se muestran las personas activas cargadas en el portal, con su cargo, área y correo. Para cada una se elige **Para**, **CC** o **No enviar**. El navegador solo envía identificadores de personas: el servidor vuelve a consultar las direcciones en la base de datos, valida su formato, elimina duplicados y evita repetir en CC una dirección que ya está en Para.
+
+El mensaje incluye texto plano, HTML compatible con Outlook, `Date`, `Message-ID`, un código `COM-000001`, enlace basado en `PORTAL_PUBLIC_URL` y el flyer adjunto cuando existe. Se entrega ejecutando `sendmail -i` en el servidor corporativo mediante Paramiko. Solo se considera aceptado cuando sendmail devuelve código 0; esto no confirma la entrega final en Outlook.
+
+El correo queda desactivado inicialmente. En PowerShell como administrador, desde la carpeta del portal:
+
+```powershell
+.\.venv\Scripts\pip.exe install -r requirements.txt
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\configurar_correo_windows.ps1" -ServiceAccount "DOMINIO\CuentaServicio"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\preparar_identidad_correo_windows.ps1" -ServiceAccount "DOMINIO\CuentaServicio" -SshHost "172.19.30.62" -ExpectedFingerprint "SHA256:HUELLA_APROBADA_POR_INFRAESTRUCTURA"
+```
+
+Configure las variables en el entorno de la cuenta que ejecuta el portal:
+
+```dotenv
+CORREO_ENABLED=False
+CORREO_SSH_HOST=172.19.30.62
+CORREO_SSH_PORT=22
+CORREO_SSH_USER=usr_mds
+CORREO_SSH_PASSWORD_FILE=secrets/correo_ssh_password.txt
+CORREO_SSH_TIMEOUT=10
+CORREO_SSH_KNOWN_HOSTS=secrets/correo_known_hosts
+CORREO_REMITENTE_NOMBRE=Portal de Comunicaciones GFAC
+CORREO_REMITENTE_EMAIL=portal-comunicaciones-gfac@claro.com.pe
+PORTAL_PUBLIC_URL=https://portal-gfac.claro.pe
+```
+
+Confirme con Infraestructura el remitente y la huella SHA256. No habilite `CORREO_ENABLED=True` hasta terminar una prueba controlada. El script de publicación se detiene si el correo está habilitado y falta el secreto o `known_hosts`:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\publicar_portal_windows.ps1" -Port 8000
+```
+
+La trazabilidad usa el envío ya existente y registra `CORREO_INICIADO`, `CORREO_ACEPTADO`, `CORREO_FALLIDO` o `CORREO_INCIERTO`. Un resultado incierto no se reenvía automáticamente y un fallo no elimina la comunicación creada.
+
 ## Quién lo vio y quién revisó el flyer
 
 Cada navegador recibe un identificador anónimo (cookie). Al abrir un comunicado se registra una vista por persona con: por dónde llegó (portal, correo o el enlace del mensaje de WhatsApp, que lleva `?o=wa`), cuántas veces lo abrió, la primera y la última vez, y si pulsó «Ver flyer completo». La primera vez el portal pide el nombre en un recuadro «¿Quién eres?» y lo recuerda en ese navegador; quien lanzó la comunicación no suma vistas. Todo esto aparece en el detalle de cada comunicación, en las tarjetas del histórico y en el Excel.
 
-Con acceso libre, la lista «Destinatarios del correo» solo se llena si se cargan personas en la administración, y lo marcado «Solo jefaturas» lo ve cualquiera que entre al portal. Para el despliegue real se pone `PORTAL_ACCESO_LIBRE=0` y se conecta el inicio de sesión de Microsoft 365.
+La lista «Destinatarios del correo» se llena con las personas activas cargadas en la administración. Con acceso libre, lo marcado «Solo jefaturas» lo ve cualquiera que entre al portal. Para el despliegue real se usa `PORTAL_ACCESO=login`; no se debe publicar en modo `libre`.
 
 Para correr las pruebas: `python manage.py test comunicaciones`.
 
@@ -159,13 +196,13 @@ Cada comunicación con el medio Landing deja su flyer en esa carpeta con el nomb
 | Medio | En el piloto | Para producción |
 |---|---|---|
 | Landing (SharePoint) | Manual: el portal prepara el archivo, se sube a la carpeta y se confirma con «Ya lo subí». Con `SHAREPOINT_CARPETA` se copia solo a la carpeta sincronizada con OneDrive | Microsoft Graph (`/sites/{id}/pages`, `promotionKind = newsPost`) cuando TI registre la app en Entra ID con permiso `Sites.ReadWrite.All` |
-| Correo | Se imprime en la consola del servidor | SMTP de Office 365 o Graph `sendMail`. Se configura con las variables `EMAIL_*` |
+| Correo | Desactivado hasta preparar la identidad SSH y realizar una prueba controlada | HTML corporativo entregado por `sendmail` remoto mediante SSH con clave de host verificada |
 | WhatsApp | Copia el mensaje con formato de WhatsApp; «Ya lo envié al grupo» lo registra | Igual: WhatsApp no permite publicar en grupos de forma automática |
 | «Lo vio» | Se marca al abrir el comunicado en el portal o desde el enlace personal del correo | Igual. Con inicio de sesión de Microsoft 365 (por ejemplo `django-auth-adfs`) queda ligado a la cuenta corporativa |
 
 ## Variables de entorno (producción)
 
-`PORTAL_ACCESO_LIBRE=0`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS`, `EMAIL_BACKEND`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`, `SHAREPOINT_MODO=graph`, `SHAREPOINT_SITE_URL`.
+`PORTAL_ACCESO=login`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS`, `CORREO_ENABLED`, `CORREO_SSH_HOST`, `CORREO_SSH_USER`, `CORREO_SSH_PASSWORD_FILE`, `CORREO_SSH_KNOWN_HOSTS`, `CORREO_REMITENTE_EMAIL`, `PORTAL_PUBLIC_URL`, `SHAREPOINT_MODO=graph`, `SHAREPOINT_SITE_URL`.
 
 ## Estructura
 

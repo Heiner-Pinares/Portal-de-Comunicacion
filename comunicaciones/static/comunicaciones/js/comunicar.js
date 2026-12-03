@@ -20,6 +20,8 @@
   var selectPlantilla = $('#wa-plantilla-select');
   var btnUsar = $('#wa-usar');
   var ultimoTextoAuto = null;
+  var filasDestinatario = $$('.destinatario-fila', form);
+  var buscarDestinatario = $('#buscar-destinatario');
 
   function tipoId() { var r = $('input[name="tipo"]:checked', form); return r ? r.value : null; }
   function tipo() { var id = tipoId(); return id ? MATRIZ[id] : null; }
@@ -27,6 +29,57 @@
   function waMarcado() {
     var t = tarjetasMedio.filter(function (x) { return x.dataset.codigo === 'WHATSAPP'; })[0];
     return Boolean(t && t.querySelector('input').checked);
+  }
+  function correoMarcado() {
+    var t = tarjetasMedio.filter(function (x) { return x.dataset.codigo === 'CORREO'; })[0];
+    return Boolean(t && t.querySelector('input').checked);
+  }
+
+  function rolDe(fila) {
+    var marcado = $('input[type="radio"]:checked', fila);
+    return marcado ? marcado.value : 'OMITIR';
+  }
+
+  function marcarRol(fila, rol) {
+    var opcion = $('input[type="radio"][value="' + rol + '"]', fila);
+    if (opcion && !opcion.disabled) opcion.checked = true;
+  }
+
+  function filtrarDestinatarios() {
+    var termino = (buscarDestinatario ? buscarDestinatario.value : '').trim().toLowerCase();
+    filasDestinatario.forEach(function (fila) {
+      var coincide = !termino || fila.dataset.busqueda.indexOf(termino) !== -1;
+      fila.hidden = fila.dataset.audienciaVisible !== '1' || !coincide;
+    });
+  }
+
+  function resumirDestinatarios() {
+    var para = 0; var cc = 0;
+    filasDestinatario.forEach(function (fila) {
+      if (fila.dataset.audienciaVisible !== '1') return;
+      if (rolDe(fila) === 'PARA') para += 1;
+      if (rolDe(fila) === 'CC') cc += 1;
+    });
+    var resumen = $('#resumen-destinatarios');
+    if (resumen) resumen.textContent = para + ' directo' + (para === 1 ? '' : 's') + ' · ' + cc + ' en copia';
+    $('#destinatarios-correo').classList.toggle('destinatarios-correo--inactivo', !correoMarcado());
+  }
+
+  function aplicarAudienciaDestinatarios(guardar) {
+    var soloJefaturas = audiencia() === 'JEFATURAS';
+    filasDestinatario.forEach(function (fila) {
+      var permitida = !soloJefaturas || fila.dataset.jefatura === '1';
+      fila.dataset.audienciaVisible = permitida ? '1' : '0';
+      if (!permitida) {
+        if (guardar && rolDe(fila) !== 'OMITIR') fila.dataset.rolAnterior = rolDe(fila);
+        marcarRol(fila, 'OMITIR');
+      } else if (guardar && fila.dataset.rolAnterior) {
+        marcarRol(fila, fila.dataset.rolAnterior);
+        delete fila.dataset.rolAnterior;
+      }
+    });
+    filtrarDestinatarios();
+    resumirDestinatarios();
   }
 
   /* ---------- Matriz: medios y audiencia sugerida ---------- */
@@ -52,6 +105,7 @@
       if (sugerida && !conservar) op.querySelector('input').checked = true;
     });
 
+    aplicarAudienciaDestinatarios(!conservar);
     prepararPlantillas();
     refrescar();
   }
@@ -158,6 +212,7 @@
         if (textoWa.value === ultimoTextoAuto) ultimoTextoAuto = nuevo;
         textoWa.value = nuevo;
       }
+      aplicarAudienciaDestinatarios(true);
       refrescar();
     });
   });
@@ -173,6 +228,10 @@
       if (c.checked && waMarcado() && !textoWa.value.trim()) usarPlantilla();
     });
   });
+  filasDestinatario.forEach(function (fila) {
+    $$('input[type="radio"]', fila).forEach(function (r) { r.addEventListener('change', resumirDestinatarios); });
+  });
+  if (buscarDestinatario) buscarDestinatario.addEventListener('input', filtrarDestinatarios);
   ['titulo', 'mensaje'].forEach(function (n) { form.elements[n].addEventListener('input', refrescarWa); });
 
   // Al volver del servidor con errores se respeta lo que ya estaba marcado.
@@ -277,6 +336,8 @@
     var problemas = [];
     if (!tipoId()) problemas.push([$$('#paso-tipo .chips').pop(), 'Elige el tipo de comunicación.']);
     if (!$('input[name="medios"]:checked', form)) problemas.push([$('#medios'), 'Elige al menos un medio.']);
+    if (correoMarcado() && !$('.destinatario-fila input[value="PARA"]:checked', form))
+      problemas.push([$('#lista-destinatarios'), 'Selecciona al menos una persona en «Para».']);
     if ($('.medio[data-codigo="LANDING"] input:checked', form) && !inputFlyer.files.length)
       problemas.push([zona, 'Para publicar en la Landing (SharePoint) sube el flyer en PNG o JPG.']);
     var textos = { titulo: 'Escribe un título.', mensaje: 'Escribe el mensaje.', area: 'Indica qué área comunica.',

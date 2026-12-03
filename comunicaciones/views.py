@@ -92,7 +92,13 @@ def comunicar(request):
             c.lanzado_por = request.user
             c.visitante_autor = request.visitante
             c.save()
-            servicios.lanzar(c, form.cleaned_data["medios"], request)
+            servicios.lanzar(
+                c,
+                form.cleaned_data["medios"],
+                request,
+                form.cleaned_data["destinatarios_para"],
+                form.cleaned_data["destinatarios_cc"],
+            )
             return _guardar_nombre(redirect("comunicaciones:lanzada", pk=c.pk), c.lanzado_por_nombre)
     else:
         inicial = {}
@@ -119,6 +125,7 @@ def comunicar(request):
         "medios_elegidos": [str(v) for v in (form["medios"].value() or [])],
         "paleta": settings.PALETA_DIFUSION,
         "acceso_libre": settings.PORTAL_ACCESO_LIBRE,
+        "filas_destinatarios": form.filas_destinatarios,
     })
 
 

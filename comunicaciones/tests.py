@@ -1,6 +1,8 @@
 import unittest
+import tempfile
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -55,13 +57,26 @@ class FlujoPortalTests(TestCase):
         medios = list(self.cambio_sgc.medios.all())
         flyer = SimpleUploadedFile("flyer.png", PNG, content_type="image/png")
         texto_wa = "📢 Equipo Facturación\n*Cambio*\n🔗 [enlace al comunicado en la Landing Page]"
-        r = self._lanzar(self.cambio_sgc, medios, flyer=flyer, mensaje_whatsapp=texto_wa)
+        carpeta = Path(tempfile.mkdtemp())
+        password, known_hosts = carpeta / "password.txt", carpeta / "known_hosts"
+        password.write_text("secreto-prueba", encoding="utf-8")
+        known_hosts.write_text("host ssh-ed25519 AAAA", encoding="utf-8")
+        with override_settings(
+            CORREO_ENABLED=True, CORREO_SSH_HOST="correo.interno", CORREO_SSH_USER="portal",
+            CORREO_SSH_PASSWORD_FILE=str(password), CORREO_SSH_KNOWN_HOSTS=str(known_hosts),
+            CORREO_REMITENTE_EMAIL="portal@claro.com.pe", PORTAL_PUBLIC_URL="https://portal.test",
+        ), patch("comunicaciones.correo_corporativo.CorreoCorporativoService._enviar_sendmail", return_value=0) as enviar:
+            r = self._lanzar(self.cambio_sgc, medios, flyer=flyer, mensaje_whatsapp=texto_wa)
         c = Comunicacion.objects.latest("fecha")
         self.assertRedirects(r, reverse("comunicaciones:lanzada", args=[c.pk]))
         personas = Destinatario.objects.filter(activo=True).count()
         self.assertEqual(c.recepciones.count(), personas)
-        self.assertEqual(len(mail.outbox), personas)
-        self.assertEqual(len(mail.outbox[0].attachments), 1)
+        enviar.assert_called_once()
+        mensaje = enviar.call_args.args[0]
+        self.assertEqual(len(list(mensaje.iter_attachments())), 1)
+        self.assertTrue(any(p.get_content_type() == "text/html" for p in mensaje.walk()))
+        self.assertEqual(len(enviar.call_args.args[1]), personas)
+        self.assertEqual(c.envios.get(medio__codigo=Medio.CORREO).estado, Envio.ENVIADO)
         self.assertEqual(c.envios.get(medio__codigo=Medio.WHATSAPP).estado, Envio.PENDIENTE)
 
         pagina = self.client.get(reverse("comunicaciones:lanzada", args=[c.pk]))
@@ -295,9 +310,9 @@ class ImportarPersonasTests(TestCase):
             "mensaje": "Sábado", "medios": [m.pk for m in tipo.medios.all()]})
         c = Comunicacion.objects.latest("fecha")
         self.assertEqual(c.lanzado_por_nombre, "Alessandra Michelle Lopez Hernandez")
-        self.assertEqual(len(mail.outbox), 2)  # correo armado con el código: uno personal por persona
-        self.assertEqual(mail.outbox[0].to[0].split("@")[1], "claro.com.pe")
-        self.assertEqual(c.recepciones.filter(recibido=True).count(), 2)
+        self.assertEqual(c.recepciones.count(), 2)
+        self.assertTrue(all(r.destinatario.correo.endswith("@claro.com.pe") for r in c.recepciones.all()))
+        self.assertEqual(c.envios.get(medio__codigo=Medio.CORREO).estado, Envio.ERROR)
 
 
 @override_settings(PORTAL_ACCESO="libre", PORTAL_ACCESO_LIBRE=True)
@@ -323,7 +338,8 @@ class IdentificacionPorIPTests(TestCase):
 
     def test_correo_armado_con_el_codigo(self):
         self.assertEqual(Destinatario.objects.get(codigo="C13182").correo, "C13182@claro.com.pe")
-        self.assertEqual(len(mail.outbox), 3)  # un correo personal por persona
+        self.assertEqual(self.c.recepciones.count(), 3)
+        self.assertEqual(self.c.recepciones.filter(recibio_por="Correo (Para)").count(), 3)
 
     def test_reconoce_por_ip_sin_preguntar(self):
         antoinette = self.client_class(REMOTE_ADDR="10.20.0.12")
@@ -520,4 +536,5 @@ class InicioSesionYUsuariosTests(TestCase):
             "mensaje": "Sábado", "medios": [m.pk for m in tipo.medios.all()]})
         c = Comunicacion.objects.latest("fecha")
         self.assertEqual(c.lanzado_por_nombre, "Antoinette Calmett Castillo")
-        self.assertEqual(len(mail.outbox), 5)
+        self.assertEqual(c.recepciones.filter(recibio_por="Correo (Para)").count(), 5)
+        self.assertEqual(c.envios.get(medio__codigo=Medio.CORREO).estado, Envio.ERROR)

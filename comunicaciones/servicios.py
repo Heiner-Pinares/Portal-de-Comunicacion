@@ -18,6 +18,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.formats import date_format
 
+from .correo_corporativo import CorreoCorporativoError, CorreoCorporativoService, ROL_CC, ROL_PARA
 from .models import Audiencia, Destinatario, Envio, Medio, Recepcion, Visualizacion
 
 log = logging.getLogger(__name__)
@@ -106,14 +107,28 @@ def _correo_a_listas(comunicacion, request):
     return correo
 
 
-def lanzar(comunicacion, medios, request):
+def lanzar(comunicacion, medios, request, destinatarios_para=None, destinatarios_cc=None):
     """Crea los envíos y las recepciones, y ejecuta los medios automáticos."""
     codigos = {m.codigo for m in medios}
-    recibio_por = "Correo" if Medio.CORREO in codigos else "Landing" if Medio.LANDING in codigos else "WhatsApp"
-    recepciones = [
-        Recepcion.objects.create(comunicacion=comunicacion, destinatario=d, recibio_por=recibio_por)
-        for d in destinatarios_de(comunicacion)
-    ]
+    recepciones = []
+    if Medio.CORREO in codigos:
+        para = list(destinatarios_para or [])
+        ids_para = {d.pk for d in para}
+        copia = [d for d in (destinatarios_cc or []) if d.pk not in ids_para]
+        recepciones.extend(
+            Recepcion.objects.create(comunicacion=comunicacion, destinatario=d, recibio_por=ROL_PARA)
+            for d in para
+        )
+        recepciones.extend(
+            Recepcion.objects.create(comunicacion=comunicacion, destinatario=d, recibio_por=ROL_CC)
+            for d in copia
+        )
+    else:
+        recibio_por = "Landing" if Medio.LANDING in codigos else "WhatsApp"
+        recepciones = [
+            Recepcion.objects.create(comunicacion=comunicacion, destinatario=d, recibio_por=recibio_por)
+            for d in destinatarios_de(comunicacion)
+        ]
 
     for medio in medios:
         envio = Envio.objects.create(comunicacion=comunicacion, medio=medio)
@@ -123,23 +138,14 @@ def lanzar(comunicacion, medios, request):
             elif medio.codigo == Medio.LANDING:
                 envio.detalle = _publicar_landing(comunicacion, request)
                 envio.estado = Envio.ENVIADO
-                if recibio_por == "Landing":
+                if Medio.CORREO not in codigos:
                     Recepcion.objects.filter(comunicacion=comunicacion).update(recibido=True)
-            elif medio.codigo == Medio.CORREO and not recepciones:
-                envio.estado = Envio.ERROR
-                envio.detalle = "No hay personas cargadas en la lista. Agrégalas en «Administrar matriz y personas»."
             elif medio.codigo == Medio.CORREO:
-                con_correo = [r for r in recepciones if r.destinatario.correo]
-                if con_correo:
-                    enviados = get_connection().send_messages([_correo(comunicacion, r, request) for r in con_correo]) or 0
-                    Recepcion.objects.filter(pk__in=[r.pk for r in con_correo]).update(recibido=True)
-                    sin = len(recepciones) - len(con_correo)
-                    envio.detalle = f"Enviado a {enviados} personas" + (f" ({sin} sin correo registrado)" if sin else "")
-                else:
-                    _correo_a_listas(comunicacion, request).send(fail_silently=False)
-                    Recepcion.objects.filter(comunicacion=comunicacion).update(recibido=True, recibio_por="Correo (lista)")
-                    envio.detalle = f"Enviado a la lista de distribución ({', '.join(settings.LISTAS_DISTRIBUCION)})"
-                envio.estado = Envio.ENVIADO
+                try:
+                    CorreoCorporativoService.enviar(comunicacion)
+                except CorreoCorporativoError as exc:
+                    log.warning("No se completo el correo de la comunicacion %s: %s", comunicacion.pk, exc.codigo)
+                continue
             elif medio.codigo == Medio.WHATSAPP:
                 envio.detalle = "Mensaje listo para copiar y pegar en el grupo"
             if envio.estado == Envio.ENVIADO:

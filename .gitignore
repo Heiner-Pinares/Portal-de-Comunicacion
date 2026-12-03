@@ -5,3 +5,5 @@ media/
 staticfiles/
 .venv/
 .env
+secrets/
+.DS_Store

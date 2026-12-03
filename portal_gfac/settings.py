@@ -161,6 +161,26 @@ SHAREPOINT_CARPETA_URL = os.environ.get(
 )
 SHAREPOINT_SITE_URL = os.environ.get("SHAREPOINT_SITE_URL", "")
 
+# Correo corporativo: el mensaje se entrega a sendmail mediante una conexion SSH
+# con identidad de host fijada previamente. Se mantiene deshabilitado hasta que
+# Infraestructura prepare el secreto y known_hosts en el servidor Windows.
+CORREO_ENABLED = os.environ.get("CORREO_ENABLED", "0").strip().lower() in {"1", "true", "yes", "si", "sí"}
+CORREO_SSH_HOST = os.environ.get("CORREO_SSH_HOST", "").strip()
+CORREO_SSH_PORT = int(os.environ.get("CORREO_SSH_PORT", "22"))
+CORREO_SSH_USER = os.environ.get("CORREO_SSH_USER", "").strip()
+CORREO_SSH_PASSWORD_FILE = os.environ.get(
+    "CORREO_SSH_PASSWORD_FILE", str(BASE_DIR / "secrets" / "correo_ssh_password.txt")
+)
+CORREO_SSH_TIMEOUT = int(os.environ.get("CORREO_SSH_TIMEOUT", "10"))
+CORREO_SSH_KNOWN_HOSTS = os.environ.get(
+    "CORREO_SSH_KNOWN_HOSTS", str(BASE_DIR / "secrets" / "correo_known_hosts")
+)
+CORREO_REMITENTE_NOMBRE = os.environ.get(
+    "CORREO_REMITENTE_NOMBRE", "Portal de Comunicaciones GFAC"
+).strip()
+CORREO_REMITENTE_EMAIL = os.environ.get("CORREO_REMITENTE_EMAIL", "").strip()
+PORTAL_PUBLIC_URL = os.environ.get("PORTAL_PUBLIC_URL", "").strip()
+
 # Respaldo de la cabecera de la matriz si todavía no se importó el Excel oficial
 MATRIZ_CODIGO = "GFAC-MAT-003"
 MATRIZ_VERSION = "Versión 2.0 · 19/08/2026"
