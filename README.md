@@ -152,6 +152,8 @@ Confirme con Infraestructura el remitente y la huella SHA256. No habilite `CORRE
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\publicar_portal_windows.ps1" -Port 8000
 ```
 
+Waitress publica también el CSS, JavaScript y las imágenes mediante WhiteNoise. Si el portal aparece sin estilos después de actualizarlo, vuelva a ejecutar `\.venv\Scripts\pip.exe install -r requirements.txt`, reinicie el proceso y fuerce la recarga del navegador con `Ctrl+F5`.
+
 La trazabilidad usa el envío ya existente y registra `CORREO_INICIADO`, `CORREO_ACEPTADO`, `CORREO_FALLIDO` o `CORREO_INCIERTO`. Un resultado incierto no se reenvía automáticamente y un fallo no elimina la comunicación creada.
 
 ## Quién lo vio y quién revisó el flyer
