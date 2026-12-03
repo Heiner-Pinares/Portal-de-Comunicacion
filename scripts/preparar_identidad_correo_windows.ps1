@@ -11,6 +11,8 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $SecretsDir = Join-Path $ProjectRoot "secrets"
 $KnownHostsPath = Join-Path $SecretsDir "correo_known_hosts"
 $TempPath = Join-Path $env:TEMP ("correo_known_hosts_" + [guid]::NewGuid().ToString("N"))
+$ScanOutputPath = "$TempPath.stdout"
+$ScanErrorPath = "$TempPath.stderr"
 
 function Assert-Administrator {
     $Identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -44,8 +46,16 @@ if (-not (Get-Command ssh-keyscan.exe -ErrorAction SilentlyContinue)) { throw "N
 if (-not (Get-Command ssh-keygen.exe -ErrorAction SilentlyContinue)) { throw "No se encontro ssh-keygen.exe. Instale OpenSSH Client en Windows Server." }
 
 try {
-    $Keys = & ssh-keyscan.exe -T 10 -p $SshPort $SshHost 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $Keys) { throw "No se pudo obtener la clave publica de ${SshHost}:$SshPort." }
+    # Windows PowerShell 5.1 convierte el banner normal de ssh-keyscan, escrito
+    # por stderr, en NativeCommandError cuando ErrorActionPreference es Stop.
+    # Start-Process permite separar ambos flujos sin ocultar el codigo de salida.
+    $ScanProcess = Start-Process -FilePath "ssh-keyscan.exe" `
+        -ArgumentList @("-T", "10", "-p", "$SshPort", "$SshHost") `
+        -NoNewWindow -Wait -PassThru `
+        -RedirectStandardOutput $ScanOutputPath `
+        -RedirectStandardError $ScanErrorPath
+    $Keys = @(Get-Content -LiteralPath $ScanOutputPath -ErrorAction SilentlyContinue | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($ScanProcess.ExitCode -ne 0 -or $Keys.Count -eq 0) { throw "No se pudo obtener la clave publica de ${SshHost}:$SshPort." }
     [IO.File]::WriteAllLines($TempPath, [string[]]$Keys, [Text.UTF8Encoding]::new($false))
     $Fingerprints = & ssh-keygen.exe -lf $TempPath -E sha256
     if ($LASTEXITCODE -ne 0) { throw "No se pudo calcular la huella de la identidad obtenida." }
@@ -62,5 +72,5 @@ try {
     Write-Host "Huella confirmada: $ExpectedFingerprint"
 }
 finally {
-    Remove-Item -LiteralPath $TempPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $TempPath, $ScanOutputPath, $ScanErrorPath -Force -ErrorAction SilentlyContinue
 }
