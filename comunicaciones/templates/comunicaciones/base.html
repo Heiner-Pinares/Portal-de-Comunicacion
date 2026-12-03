@@ -1,0 +1,52 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Portal de Comunicaciones{% endblock %} · GFAC</title>
+  <link rel="stylesheet" href="{% static 'comunicaciones/css/portal.css' %}?v={{ v }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="marca" href="{% url 'comunicaciones:comunicar' %}">
+      <span class="marca__logo">GF</span>
+      <span class="marca__texto">
+        <strong>Portal de Comunicaciones</strong>
+        <small>Gerencia de Facturación a Clientes</small>
+      </span>
+    </a>
+    <div class="topbar__der">
+      {% if sesion_iniciada %}
+        <div class="sesion">
+          <span class="avatar" aria-hidden="true">{{ sesion_iniciales }}</span>
+          <span class="sesion__texto">
+            <strong>{{ sesion_nombre }}</strong>
+            <small>{% if sesion_rol == "Superusuario" %}Administración del portal{% else %}{{ sesion_puesto|default:"Usuario" }}{% endif %}</small>
+          </span>
+        </div>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="salir" type="submit">Salir</button></form>
+      {% endif %}
+    </div>
+  </header>
+
+  <nav class="pestanas" aria-label="Secciones">
+    <a href="{% url 'comunicaciones:comunicar' %}" class="{% if seccion == 'comunicar' %}activa{% endif %}">Comunicar</a>
+    <a href="{% url 'comunicaciones:historico' %}" class="{% if seccion == 'historico' %}activa{% endif %}">Histórico</a>
+    <a href="{% url 'comunicaciones:matriz' %}" class="{% if seccion == 'matriz' %}activa{% endif %}">Matriz de comunicación</a>
+    {% if request.es_admin %}
+      <a href="{% url 'comunicaciones:usuarios' %}" class="{% if seccion == 'usuarios' %}activa{% endif %}">Usuarios</a>
+    {% endif %}
+  </nav>
+
+  <main class="pagina {% block pagina_clase %}{% endblock %}">
+    {% if messages %}
+    <div class="mensajes">{% for m in messages %}<div class="mensaje mensaje--{{ m.tags }}">{{ m }}</div>{% endfor %}</div>
+    {% endif %}
+    {% block contenido %}{% endblock %}
+  </main>
+
+  {% if modo_acceso != "login" %}<footer class="pie">Tu equipo: {{ request.ip|default:"IP no detectada" }}{% if request.persona %} · {{ request.persona.nombre }}{% else %} · sin registrar{% endif %}</footer>{% endif %}
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

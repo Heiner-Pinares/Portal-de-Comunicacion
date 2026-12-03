@@ -1,0 +1,46 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}{% if nuevo %}Nuevo usuario{% else %}Editar usuario{% endif %}{% endblock %}
+{% block pagina_clase %}pagina--angosta{% endblock %}
+{% block contenido %}
+<a class="volver" href="{% url 'comunicaciones:usuarios' %}">← Volver a Usuarios</a>
+<div class="encabezado">
+  <div>
+    <h1>{% if nuevo %}Nuevo usuario{% else %}{{ persona.nombre|default:cuenta.get_full_name|default:cuenta.username }}{% endif %}</h1>
+    <p class="sub">{% if nuevo %}La contraseña inicial será su código C en mayúscula.{% else %}Usuario {{ cuenta.username }}{% if cuenta.last_login %} · último ingreso {{ cuenta.last_login|date:"d/m/Y H:i" }}{% else %} · aún no ingresa{% endif %}{% endif %}</p>
+  </div>
+</div>
+
+<form class="caja form-usuario" method="post" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="error-bloque">{{ form.non_field_errors.0 }}</div>{% endif %}
+
+  <h2 class="form-usuario__titulo">Datos de la persona</h2>
+  <div class="form-usuario__grid">
+    {% include "comunicaciones/_campo.html" with campo=form.nombre ancho=2 %}
+    {% include "comunicaciones/_campo.html" with campo=form.codigo %}
+    {% include "comunicaciones/_campo.html" with campo=form.cargo %}
+    {% include "comunicaciones/_campo.html" with campo=form.area %}
+    {% include "comunicaciones/_campo.html" with campo=form.jefe %}
+    {% include "comunicaciones/_campo.html" with campo=form.gerencia %}
+    {% include "comunicaciones/_campo.html" with campo=form.direccion %}
+  </div>
+
+  <h2 class="form-usuario__titulo">Acceso</h2>
+  <div class="form-usuario__grid">
+    {% include "comunicaciones/_campo.html" with campo=form.usuario %}
+    {% include "comunicaciones/_campo.html" with campo=form.correo %}
+  </div>
+  <div class="form-usuario__checks">
+    <label class="check-urgente">{{ form.activo }} <span>Activo<small>Si está inactivo no puede iniciar sesión ni recibe comunicaciones.</small></span></label>
+    <label class="check-urgente">{{ form.es_jefatura }} <span>Es jefatura<small>Recibe lo marcado «Solo jefaturas».</small></span></label>
+    {% if form.restablecer %}<label class="check-urgente">{{ form.restablecer }} <span>Restablecer la contraseña<small>Vuelve a ser su código C en mayúscula.</small></span></label>{% endif %}
+  </div>
+
+  <div class="form-usuario__acciones">
+    {% if not nuevo %}<a class="btn btn--suave btn--peligro" href="{% url 'comunicaciones:usuario_eliminar' cuenta.pk %}">Eliminar usuario</a>{% endif %}
+    <span></span>
+    <a class="btn btn--suave" href="{% url 'comunicaciones:usuarios' %}">Cancelar</a>
+    <button class="btn btn--primario" type="submit">{% if nuevo %}Crear usuario{% else %}Guardar cambios{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

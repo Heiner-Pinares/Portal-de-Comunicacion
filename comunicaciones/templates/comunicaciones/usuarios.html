@@ -1,0 +1,70 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}Usuarios{% endblock %}
+{% block pagina_clase %}pagina--ancha{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>Usuarios</h1>
+    <p class="sub">Cuentas, roles y accesos al Portal de Comunicaciones.</p>
+  </div>
+  <a class="btn btn--primario" href="{% url 'comunicaciones:usuario_nuevo' %}">+ Nuevo usuario</a>
+</div>
+
+<section class="caja caja--tabla">
+  <form class="usuarios__filtros" method="get">
+    <label class="usuarios__buscar">Buscar usuario
+      <input type="search" name="q" value="{{ q }}" placeholder="Nombre, correo, usuario, área o jefatura…">
+    </label>
+    <label>Filtrar por rol
+      <select name="rol" onchange="this.form.submit()">
+        <option value="">Todos</option>
+        {% for valor, texto in roles %}<option value="{{ valor }}" {% if rol == valor %}selected{% endif %}>{{ texto }}</option>{% endfor %}
+      </select>
+    </label>
+    <div class="usuarios__total">
+      <span>{{ total }} usuario{{ total|pluralize }} en total</span>
+      <button class="btn btn--suave btn--chico" type="submit">Buscar</button>
+    </div>
+  </form>
+
+  <div class="tabla-caja tabla-caja--plana">
+    <table class="tabla tabla--usuarios">
+      <thead><tr><th>Nombre</th><th>Correo / usuario</th><th>Organización</th><th>Jefatura</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody>
+        {% for u in pagina %}{% with p=u.destinatario %}
+        <tr>
+          <td>
+            <div class="usuario__nombre">
+              <span class="avatar avatar--chico">{{ u.first_name|slice:":1"|upper }}{{ u.last_name|slice:":1"|upper }}</span>
+              <strong>{% if p %}{{ p.nombre }}{% else %}{{ u.get_full_name|default:u.username }}{% endif %}</strong>
+            </div>
+          </td>
+          <td>{{ u.email|default:"·" }}<small>{{ u.username }}{% if p.codigo %} · {{ p.codigo }}{% endif %}</small></td>
+          <td>
+            {% if p %}
+              {{ p.cargo|default:"·" }}
+              <small>Área: {{ p.area.nombre }}</small>
+              <small>Gerencia: {{ p.gerencia }} · Dirección: {{ p.direccion }}</small>
+            {% elif u.is_superuser %}<span class="texto-suave">Administra usuarios y la matriz</span>{% else %}<span class="texto-suave">Sin datos de persona</span>{% endif %}
+          </td>
+          <td>{{ p.jefe.nombre|default:"·" }}</td>
+          <td><span class="pill-rol {% if u.is_superuser %}pill-rol--super{% endif %}">{% if u.is_superuser %}Superusuario{% else %}Usuario{% endif %}</span></td>
+          <td><span class="estado {% if u.is_active %}estado--ok{% else %}estado--inactivo{% endif %}">{% if u.is_active %}Activo{% else %}Inactivo{% endif %}</span></td>
+          <td class="nowrap">{% if u.is_superuser %}<span class="texto-suave">Perfil aparte</span>{% else %}<a class="btn btn--suave btn--chico" href="{% url 'comunicaciones:usuario_editar' u.pk %}">Editar</a>{% endif %}</td>
+        </tr>
+        {% endwith %}{% empty %}
+        <tr><td colspan="7">No hay usuarios con esa búsqueda.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagina.has_other_pages %}
+  <nav class="paginas">
+    {% if pagina.has_previous %}<a href="?q={{ q|urlencode }}&rol={{ rol }}&pagina={{ pagina.previous_page_number }}">← Anterior</a>{% endif %}
+    <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+    {% if pagina.has_next %}<a href="?q={{ q|urlencode }}&rol={{ rol }}&pagina={{ pagina.next_page_number }}">Siguiente →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

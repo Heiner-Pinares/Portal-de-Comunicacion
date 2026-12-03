@@ -1,0 +1,63 @@
+{% extends "comunicaciones/base.html" %}
+{% load static %}
+{% block titulo %}Comunicación lanzada{% endblock %}
+{% block pagina_clase %}pagina--centro{% endblock %}
+{% block contenido %}
+<div class="exito" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+<h1>Comunicación lanzada</h1>
+<p class="sub">{{ c.titulo }}</p>
+<div class="tags-centro">
+  <span class="tag cat-{{ c.tipo.categoria }}">{{ c.tipo.tema }}</span>
+  <span class="tag {% if c.solo_jefaturas %}tag--negro{% endif %}">Para: {{ c.get_audiencia_display|lower }}</span>
+</div>
+
+<ul class="lista-envios">
+  {% for e in c.envios.all %}
+  <li class="envio envio--{{ e.estado|lower }}" {% if e.medio.codigo == 'WHATSAPP' %}id="envio-whatsapp"{% elif e.medio.codigo == 'LANDING' %}id="envio-landing"{% endif %}>
+    <span class="envio__icono" aria-hidden="true">{% if e.estado == 'ENVIADO' %}✓{% elif e.estado == 'ERROR' %}!{% else %}1{% endif %}</span>
+    <div class="envio__texto">
+      <strong>{{ e.medio.nombre }}</strong>
+      <small class="envio__detalle">{% if e.estado == 'ERROR' %}No se envió: {{ e.detalle }}{% elif e.medio.codigo == 'WHATSAPP' and e.estado == 'ENVIADO' %}Enviado · {{ e.fecha_envio|date:"d/m/Y H:i" }}{% elif e.medio.codigo == 'WHATSAPP' %}Copia el mensaje, pégalo en el grupo y confirma{% elif e.estado == 'ENVIADO' and e.fecha_envio %}{{ e.detalle }} · {{ e.fecha_envio|date:"d/m/Y H:i" }}{% else %}{{ e.detalle }}{% endif %}</small>
+    </div>
+    {% if e.medio.codigo == 'WHATSAPP' and e.estado != 'ENVIADO' %}
+    <button type="button" class="btn btn--negro" id="copiar-wa">Copiar mensaje</button>
+    {% endif %}
+  </li>
+  {% if e.medio.codigo == 'LANDING' and e.estado == 'PENDIENTE' and c.flyer %}
+  <li class="pasos-sp" id="pasos-sp">
+    <ol>
+      <li><a class="btn btn--negro" href="{% url 'comunicaciones:archivo_sharepoint' c.pk %}">Descargar archivo</a> <span>El flyer ya va con su nombre ordenado (fecha, tipo y título).</span></li>
+      <li><a class="btn btn--secundario" href="{{ sharepoint_url }}" target="_blank" rel="noopener">Abrir carpeta de SharePoint</a> <span>Pulsa «Cargar» y elige el archivo, o arrástralo a la carpeta.</span></li>
+      <li><form method="post" action="{% url 'comunicaciones:marcar_landing' c.pk %}" id="form-sp">{% csrf_token %}<button type="submit" class="btn btn--suave">Ya lo subí</button></form></li>
+    </ol>
+  </li>
+  {% endif %}
+  {% endfor %}
+</ul>
+
+{% for e in c.envios.all %}{% if e.medio.codigo == 'WHATSAPP' and e.estado != 'ENVIADO' %}
+<section class="texto-wa" id="texto-wa">
+  <p class="texto-wa__titulo">Así se verá en WhatsApp</p>
+  <div class="wa-burbuja" id="wa-burbuja">{{ texto_wa }}</div>
+  <textarea id="wa-plano" readonly hidden>{{ texto_wa }}</textarea>
+  <div class="texto-wa__acciones">
+    <span class="texto-wa__estado" id="wa-estado" aria-live="polite">Los asteriscos se convierten en negrita al pegarlo en WhatsApp.</span>
+    <form method="post" action="{% url 'comunicaciones:marcar_whatsapp' c.pk %}" id="form-wa">
+      {% csrf_token %}
+      <button type="submit" class="btn btn--suave">Ya lo envié al grupo</button>
+    </form>
+  </div>
+</section>
+{% endif %}{% endfor %}
+
+<p class="nota">
+  Quedó guardada en el <a href="{% url 'comunicaciones:historico' %}">Histórico</a> con fecha, hora y medios usados.<br>
+  Desde ahora puedes <a href="{{ c.get_absolute_url }}#seguimiento">ver quién la recibió y quién la vio</a>.
+</p>
+<div class="acciones-centro">
+  <a class="btn btn--secundario" href="{% url 'comunicaciones:historico' %}">Ver en el histórico</a>
+  <a class="btn btn--primario" href="{% url 'comunicaciones:comunicar' %}">Nueva comunicación</a>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'comunicaciones/js/lanzada.js' %}?v={{ v }}"></script>{% endblock %}

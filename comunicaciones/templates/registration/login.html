@@ -1,0 +1,59 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inicia sesión · Portal de Comunicaciones GFAC</title>
+  <link rel="stylesheet" href="{% static 'comunicaciones/css/portal.css' %}?v={{ v }}">
+</head>
+<body class="ingreso" style="background-image: url('{% static 'comunicaciones/img/fondo_inicio_sesion.jpg' %}?v={{ v }}')">
+  <h1 class="solo-lectores">Portal de Comunicaciones · Gerencia de Facturación a Clientes</h1>
+  <main class="ingreso__panel">
+    <form class="ingreso__tarjeta" method="post" novalidate>
+      {% csrf_token %}
+      <div class="ingreso__icono" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5v.5H4z"/></svg>
+      </div>
+      <h2 class="ingreso__titulo">Inicia sesión</h2>
+      <p class="ingreso__sub">Accede al Portal de Comunicaciones de la Gerencia de Facturación a Clientes.</p>
+
+      {% if form.non_field_errors %}<p class="error-bloque" role="alert">{{ form.non_field_errors.0 }}</p>{% endif %}
+
+      <label class="ingreso__campo">Usuario de acceso
+        <input type="text" name="username" value="{{ form.username.value|default:'' }}" placeholder="nombre.apellido"
+               autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required>
+      </label>
+      <label class="ingreso__campo">Contraseña
+        <span class="ingreso__clave">
+          <input type="password" name="password" id="clave" placeholder="Ingresa tu contraseña" autocomplete="current-password" required>
+          <button type="button" class="ingreso__ver" id="ver-clave" aria-label="Mostrar contraseña">Ver</button>
+        </span>
+      </label>
+
+      <div class="ingreso__opciones">
+        <label class="ingreso__recordar"><input type="checkbox" name="recordar" value="1"> Recordarme</label>
+        <button type="button" class="ingreso__olvido" id="olvido">¿Olvidaste tu contraseña?</button>
+      </div>
+      <p class="ingreso__ayuda" id="ayuda-olvido" hidden>Pide al superusuario del portal que la restablezca desde la pestaña Usuarios.</p>
+
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn--primario btn--grande ingreso__boton" type="submit">Iniciar sesión →</button>
+    </form>
+  </main>
+
+  <script>
+    (function () {
+      var clave = document.getElementById('clave'), ver = document.getElementById('ver-clave');
+      ver.addEventListener('click', function () {
+        var oculto = clave.type === 'password';
+        clave.type = oculto ? 'text' : 'password';
+        ver.textContent = oculto ? 'Ocultar' : 'Ver';
+        ver.setAttribute('aria-label', oculto ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      });
+      document.getElementById('olvido').addEventListener('click', function () {
+        var a = document.getElementById('ayuda-olvido'); a.hidden = !a.hidden;
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}Histórico{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>Histórico de comunicaciones</h1>
+    <p class="sub">Todo lo que se ha comunicado en la gerencia, con quién lo vio. Sirve como evidencia del requisito 7.4 de ISO 9001.</p>
+  </div>
+  <div class="encabezado__acciones">
+    <div class="alternar" role="group" aria-label="Vista">
+      <a href="?{{ query_sin_vista }}" class="{% if vista == 'tarjetas' %}activo{% endif %}">Tarjetas</a>
+      <a href="?vista=tabla{% if query_sin_vista %}&{{ query_sin_vista }}{% endif %}" class="{% if vista == 'tabla' %}activo{% endif %}">Tabla</a>
+    </div>
+    <a class="btn btn--secundario" href="{% url 'comunicaciones:exportar_historico' %}{% if query_sin_vista %}?{{ query_sin_vista }}{% endif %}">Exportar a Excel</a>
+  </div>
+</div>
+
+<form class="filtros" method="get" id="form-filtros">
+  {% if vista == 'tabla' %}<input type="hidden" name="vista" value="tabla">{% endif %}
+  <label>Tipo de comunicación
+    <select name="tipo">
+      <option value="">Todos</option>
+      {% for t in tipos %}<option value="{{ t.pk }}" {% if f.tipo == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.tema }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Para
+    <select name="para">
+      <option value="">Todas</option>
+      <option value="GERENCIA" {% if f.para == 'GERENCIA' %}selected{% endif %}>Toda la gerencia</option>
+      <option value="JEFATURAS" {% if f.para == 'JEFATURAS' %}selected{% endif %}>Solo jefaturas</option>
+    </select>
+  </label>
+  <label>Área que comunica
+    <select name="area">
+      <option value="">Todas</option>
+      {% for a in areas %}<option value="{{ a.pk }}" {% if f.area == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.nombre }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Mes
+    <select name="mes">
+      <option value="">Todos los meses</option>
+      {% for valor, texto in meses %}<option value="{{ valor }}" {% if f.mes == valor %}selected{% endif %}>{{ texto }}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button class="btn btn--suave" type="submit">Filtrar</button></noscript>
+</form>
+
+{% for u in urgentes %}
+<a class="aviso-urgente" href="{{ u.get_absolute_url }}">
+  <span class="tag tag--urgente">Urgente</span>
+  <strong>{{ u.titulo }}</strong>
+  <small>{{ u.area.nombre }} · {{ u.fecha|date:"j \d\e F, H:i" }}</small>
+</a>
+{% endfor %}
+
+<p class="conteo">{{ comunicaciones|length }} comunicaci{{ comunicaciones|length|pluralize:"ón,ones" }}</p>
+
+{% if not comunicaciones %}
+  <div class="vacio">No hay comunicaciones con esos filtros. <a class="enlace-rojo" href="{% url 'comunicaciones:historico' %}">Ver todas</a></div>
+{% elif vista == 'tarjetas' %}
+<div class="tarjetas">
+  {% for c in comunicaciones %}
+  <a class="tarjeta" href="{{ c.get_absolute_url }}">
+    <div class="tarjeta__flyer flyer-{{ c.tipo.categoria }}">
+      {% if c.flyer %}<img src="{{ c.flyer.url }}" alt="Flyer de {{ c.titulo }}">{% else %}<span>Sin flyer</span>{% endif %}
+    </div>
+    <div class="tarjeta__cuerpo">
+      <div class="tarjeta__tags">
+        <span class="tag cat-{{ c.tipo.categoria }}">{{ c.tipo.etiqueta_categoria }}</span>
+        <span class="tag tag--suave">{{ c.tipo.nombre_corto }}</span>
+        {% if c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% endif %}
+      </div>
+      <h3>{{ c.titulo }}</h3>
+      <p class="tarjeta__meta">{{ c.area.nombre_corto }} · {{ c.fecha|date:"j M Y" }}</p>
+      <div class="tarjeta__pie">
+        <div class="tarjeta__medios">Difundido por: {% for e in c.envios.all %}<span class="pill">{{ e.medio.nombre_corto }}</span>{% endfor %}</div>
+        <p class="tarjeta__visto">Visto por {{ c.personas }} persona{{ c.personas|pluralize }}{% if c.flyer %} · {{ c.vieron_flyer }} abri{{ c.vieron_flyer|pluralize:"ó,eron" }} el flyer{% endif %} · ver quién lo vio</p>
+      </div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="tabla-caja">
+  <table class="tabla">
+    <thead><tr><th>Fecha</th><th>Tipo</th><th>Título</th><th>Para</th><th>Comunica</th><th>Medios</th><th>Lo vieron</th><th>Flyer</th><th>Estado</th></tr></thead>
+    <tbody>
+      {% for c in comunicaciones %}
+      <tr>
+        <td class="nowrap">{{ c.fecha|date:"d/m/Y" }}<small>{{ c.fecha|date:"H:i" }}</small></td>
+        <td>{{ c.tipo.nombre_corto }}</td>
+        <td><a class="tabla__titulo" href="{{ c.get_absolute_url }}">{{ c.titulo }}</a></td>
+        <td class="nowrap">{% if c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% else %}Toda la gerencia{% endif %}</td>
+        <td>{{ c.area.nombre_corto }}</td>
+        <td>{% for e in c.envios.all %}<span class="pill">{{ e.medio.nombre_corto }}</span> {% endfor %}</td>
+        <td class="nowrap">{{ c.personas }} persona{{ c.personas|pluralize }}</td>
+        <td class="nowrap">{% if c.flyer %}{{ c.vieron_flyer }} lo abri{{ c.vieron_flyer|pluralize:"ó,eron" }}{% else %}·{% endif %}</td>
+        <td>{% if c.envios_pend == 0 %}<span class="estado estado--ok">Completa</span>{% else %}<a class="estado estado--pend" href="{% url 'comunicaciones:lanzada' c.pk %}" title="Falta enviar por WhatsApp">Pendiente</a>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll('#form-filtros select').forEach(function (el) {
+    el.addEventListener('change', function () { el.form.submit(); });
+  });
+</script>
+{% endblock %}

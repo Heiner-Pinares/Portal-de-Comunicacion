@@ -1,0 +1,8 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}Contraseña actualizada{% endblock %}
+{% block pagina_clase %}pagina--centro{% endblock %}
+{% block contenido %}
+<h1>Listo, tu contraseña se actualizó</h1>
+<p class="sub">Desde ahora entras con tu usuario y la contraseña nueva.</p>
+<div class="acciones-centro"><a class="btn btn--primario" href="{% url 'comunicaciones:comunicar' %}">Volver al portal</a></div>
+{% endblock %}

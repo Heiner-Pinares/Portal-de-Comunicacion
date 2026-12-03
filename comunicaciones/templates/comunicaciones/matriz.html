@@ -1,0 +1,69 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}Matriz de comunicación{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>Matriz de comunicación</h1>
+    <p class="sub">Para tu conocimiento: qué se comunica, quién lo comunica, cuándo, a quién y por qué medios.</p>
+    <div class="meta"><span class="meta__codigo">{{ codigo }}</span><span>{{ version }}</span><span>Proceso: {{ proceso }}</span></div>
+  </div>
+  <a class="btn btn--secundario" href="{% url 'comunicaciones:exportar_matriz' %}">{% if oficial %}Descargar matriz oficial (Excel){% else %}Descargar matriz (Excel){% endif %}</a>
+</div>
+
+{% if request.es_admin %}
+<form class="subir-matriz" method="post" action="{% url 'comunicaciones:subir_matriz' %}" enctype="multipart/form-data">
+  {% csrf_token %}
+  <div>
+    <strong>Actualizar la matriz</strong>
+    <p>Sube el Excel de la nueva versión cuando se apruebe (una vez al año). El portal toma los temas, los medios, la versión y la fecha.{% if importado %} Última carga: {{ importado|date:"d/m/Y H:i" }}.{% endif %}</p>
+  </div>
+  <input type="file" name="archivo" accept=".xlsx" required aria-label="Excel de la matriz">
+  <button class="btn btn--negro" type="submit">Subir nueva versión</button>
+</form>
+{% endif %}
+
+<div class="chips matriz-chips">
+  <a class="chip {% if not categoria %}chip--activo{% endif %}" href="?">Todos</a>
+  {% for cod, etiqueta in categorias %}
+  <a class="chip {% if categoria == cod %}chip--activo{% endif %}" href="?categoria={{ cod }}">{{ etiqueta }}</a>
+  {% endfor %}
+</div>
+
+<div class="tabla-caja">
+  <table class="tabla tabla--matriz">
+    <thead><tr><th>Tema</th><th>Norma</th><th>¿Quién comunica?</th><th>¿Cuándo?</th><th>¿A quién?</th><th>Medios en el portal</th></tr></thead>
+    <tbody>
+      {% for t in tipos %}
+      <tr>
+        <td>
+          <strong>{{ t.tema_oficial|default:t.tema }}</strong>
+          <small>{{ t.get_categoria_display }}{% if t.tema_oficial and t.va_por_portal %} · en el portal: «{{ t.nombre_corto }}»{% endif %}</small>
+        </td>
+        <td class="nowrap">{{ t.norma|default:"·" }}</td>
+        <td>{{ t.quien_comunica }}</td>
+        <td>{{ t.cuando }}</td>
+        <td>{{ t.a_quien }}<br><span class="audiencia audiencia--{{ t.audiencia_sugerida }}">{% if t.audiencia_sugerida == 'INDIVIDUAL' %}Individual{% else %}Audiencia: {{ t.get_audiencia_sugerida_display|lower }}{% endif %}</span></td>
+        <td>
+          {% for m in t.medios.all %}<span class="pill pill--medio">{{ m.nombre_corto }}</span>{% empty %}<span class="pill pill--fuera">No va por el portal</span>{% endfor %}
+          {% if t.medios_matriz %}<small class="medios-matriz" title="Números de la leyenda de medios">Matriz: {{ t.medios_matriz }}</small>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if leyenda %}
+<section class="leyenda-medios">
+  <h2>Medios de comunicación de la matriz</h2>
+  <ol>
+    {% for n, nombre, portal in leyenda %}
+    <li class="{% if portal %}en-portal{% endif %}"><span class="leyenda-medios__num">{{ n }}</span>{{ nombre }}{% if portal %}<em>en el portal</em>{% endif %}</li>
+    {% endfor %}
+  </ol>
+  {% if nota %}<p class="leyenda">{{ nota }} El portal usa 1 (WhatsApp), 4 (Correo) y 6 u 8 (Landing en SharePoint). Los demás se siguen usando fuera del portal.</p>{% endif %}
+</section>
+{% else %}
+<p class="leyenda">La columna «Medios en el portal» muestra los medios de la matriz que usa el portal: Landing page (SharePoint), Correo y WhatsApp. La audiencia sugerida sale de «¿A quién?».</p>
+{% endif %}
+{% endblock %}

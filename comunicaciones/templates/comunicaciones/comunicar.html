@@ -1,0 +1,191 @@
+{% extends "comunicaciones/base.html" %}
+{% load static %}
+{% block titulo %}Comunicar{% endblock %}
+{% block pagina_clase %}pagina--angosta{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <div>
+    <h1>¿Qué deseas comunicar?</h1>
+    <p class="sub">Elige el tipo y para quién es, revisa los medios, completa el mensaje y lánzalo.</p>
+  </div>
+</div>
+
+<form id="form-comunicar" method="post" enctype="multipart/form-data" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="error-bloque">{{ form.non_field_errors }}</div>{% endif %}
+
+  {# ---------- 1. Tipo ---------- #}
+  <section class="paso" id="paso-tipo">
+    <div class="paso__cab"><h2><span class="paso__num">1</span>¿Qué tipo de comunicación vas a realizar?</h2></div>
+    {% for etiqueta, tipos in grupos %}
+      <p class="paso__grupo">{{ etiqueta }}</p>
+      <div class="chips">
+        {% for t in tipos %}
+        <label class="chip chip--opcion">
+          <input type="radio" name="tipo" value="{{ t.pk }}" {% if tipo_elegido == t.pk|stringformat:"s" %}checked{% endif %}>
+          <span>{{ t.nombre_corto }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    {% endfor %}
+    {% if form.tipo.errors %}<p class="error">{{ form.tipo.errors.0 }}</p>{% endif %}
+  </section>
+
+  {# ---------- 2. Audiencia ---------- #}
+  <section class="paso" id="paso-audiencia">
+    <div class="paso__cab">
+      <h2><span class="paso__num">2</span>¿Para quién es?</h2>
+      <span class="paso__nota">Sugerido según «¿A quién comunica?» de la matriz</span>
+    </div>
+    <div class="opciones-2">
+      <label class="opcion" data-audiencia="JEFATURAS">
+        <input type="radio" name="audiencia" value="JEFATURAS" {% if audiencia_elegida == 'JEFATURAS' %}checked{% endif %}>
+        <span class="opcion__titulo"><span class="opcion__radio"></span>Solo jefaturas<span class="opcion__sugerida">Sugerido</span></span>
+        <small>Gerente de Facturación a Clientes y jefes de Facturación, Soporte Post Facturación y Control y Mejoras. Solo ellos lo ven en el portal.</small>
+      </label>
+      <label class="opcion" data-audiencia="GERENCIA">
+        <input type="radio" name="audiencia" value="GERENCIA" {% if audiencia_elegida == 'GERENCIA' or not audiencia_elegida %}checked{% endif %}>
+        <span class="opcion__titulo"><span class="opcion__radio"></span>Toda la gerencia<span class="opcion__sugerida">Sugerido</span></span>
+        <small>Todos los colaboradores de la Gerencia de Facturación a Clientes.</small>
+      </label>
+    </div>
+  </section>
+
+  {# ---------- 3. Medios ---------- #}
+  <section class="paso" id="paso-medios">
+    <div class="paso__cab">
+      <h2><span class="paso__num">3</span><span id="titulo-medios">Medios</span></h2>
+      <span class="paso__nota">Según la Matriz GFAC-MAT-003 · desmarca los que no necesites</span>
+    </div>
+    <p class="ayuda" id="ayuda-medios">Primero elige el tipo de comunicación: el portal activa los medios que permite la matriz.</p>
+    <div class="medios" id="medios">
+      {% for m in medios %}
+      <label class="medio" data-medio="{{ m.pk }}" data-codigo="{{ m.codigo }}">
+        <input type="checkbox" name="medios" value="{{ m.pk }}" data-nombre="{{ m.nombre_corto }}" data-largo="{{ m.nombre }}"
+               {% if m.pk|stringformat:"s" in medios_elegidos %}checked{% endif %}>
+        <span class="medio__titulo"><span class="medio__check" aria-hidden="true"></span>{{ m.nombre }}</span>
+        <small>{{ m.descripcion }}</small>
+        <em class="medio__no">La matriz no lo usa para este tipo</em>
+      </label>
+      {% endfor %}
+    </div>
+    {% if form.medios.errors %}<p class="error">{{ form.medios.errors.0 }}</p>{% endif %}
+  </section>
+
+  {# ---------- 4. Mensaje ---------- #}
+  <section class="paso" id="paso-mensaje">
+    <div class="paso__cab"><h2><span class="paso__num">4</span>Mensaje</h2></div>
+    <div class="mensaje-grid">
+      <div>
+        <div class="campo">
+          <label for="id_titulo">Título *</label>
+          {{ form.titulo }}
+          {% if form.titulo.errors %}<p class="error">{{ form.titulo.errors.0 }}</p>{% endif %}
+        </div>
+        <div class="campo">
+          <label for="id_subtitulo">Subtítulo <span>(opcional)</span></label>
+          {{ form.subtitulo }}
+        </div>
+        <div class="campo">
+          <label for="id_mensaje">Mensaje *</label>
+          {{ form.mensaje }}
+          {% if form.mensaje.errors %}<p class="error">{{ form.mensaje.errors.0 }}</p>{% endif %}
+        </div>
+        <div class="campo">
+          <label for="id_frase_motivadora">Frase motivadora <span>(opcional, va en la franja roja del flyer)</span></label>
+          {{ form.frase_motivadora }}
+        </div>
+        <div class="fila-2">
+          <div class="campo">
+            <label for="id_area">Área que comunica *</label>
+            {{ form.area }}
+            {% if form.area.errors %}<p class="error">{{ form.area.errors.0 }}</p>{% endif %}
+          </div>
+          <div class="campo">
+            <label for="id_lanzado_por_nombre">Tu nombre *</label>
+            {{ form.lanzado_por_nombre }}
+            {% if form.lanzado_por_nombre.errors %}<p class="error">{{ form.lanzado_por_nombre.errors.0 }}</p>{% endif %}
+          </div>
+        </div>
+        <label class="check-urgente">
+          {{ form.urgente }}
+          <span>Marcar como urgente<small>Aparece como aviso arriba del histórico durante 15 días.</small></span>
+        </label>
+      </div>
+
+      <div>
+        <span class="etiqueta">Flyer <span id="flyer-req">(opcional · PNG o JPG)</span></span>
+        <label class="flyer" id="zona-flyer">
+          <input type="file" name="flyer" accept=".png,.jpg,.jpeg,image/png,image/jpeg" id="input-flyer" aria-label="Subir flyer en PNG o JPG">
+          <img id="preview-flyer" alt="Vista previa del flyer" hidden>
+          <span id="texto-flyer">Arrastra la imagen aquí (PNG o JPG)</span>
+          <span class="btn btn--suave btn--chico flyer__boton" id="boton-flyer">Seleccionar archivo</span>
+          <button type="button" class="flyer__quitar" id="quitar-flyer" hidden>Quitar imagen</button>
+        </label>
+        {% if form.flyer.errors %}<p class="error">{{ form.flyer.errors.0 }}</p>{% endif %}
+
+        <div class="ayuda-flyer">
+          <div class="ayuda-flyer__fila">
+            <img class="ayuda-flyer__mini" src="{% static 'comunicaciones/img/flyer_preview-1.png' %}" alt="Plantilla de flyer de la gerencia">
+            <div>
+              <strong>¿Aún no tienes flyer?</strong>
+              <p>Descarga la plantilla en PowerPoint con el título, subtítulo, mensaje y frase que escribiste, ajústala y guárdala como imagen (Archivo › Exportar › PNG o JPG). También puedes subir un flyer propio en PNG o JPG.</p>
+            </div>
+          </div>
+          <div class="ayuda-flyer__acciones">
+            <a class="btn btn--suave btn--chico" id="flyer-con-titulo" href="{% url 'comunicaciones:plantilla_flyer' %}"
+               data-base="{% url 'comunicaciones:plantilla_flyer' %}">Descargar con mis textos</a>
+            <a class="btn btn--suave btn--chico" href="{% url 'comunicaciones:plantilla_flyer' %}">En blanco</a>
+          </div>
+          <div class="paleta">
+            <strong>Colores sugeridos para la difusión</strong>
+            <div class="paleta__lista">
+              {% for nombre, hex in paleta %}
+              <button type="button" class="color" data-hex="{{ hex }}" title="{{ nombre }} · clic para copiar">
+                <span style="background: {{ hex }}"></span>{{ hex }}
+              </button>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {# ---------- 5. WhatsApp (solo si se difunde por WhatsApp) ---------- #}
+  <section class="paso" id="paso-whatsapp" hidden>
+    <div class="paso__cab">
+      <h2><span class="paso__num">5</span>Mensaje para WhatsApp</h2>
+      <span class="paso__nota">Al lanzar se copia con este formato para pegarlo en el grupo</span>
+    </div>
+    <div class="wa-plantilla" id="wa-plantilla" hidden>
+      <p id="wa-plantilla-texto">Hay una plantilla sugerida para este tipo de comunicación.</p>
+      <select id="wa-plantilla-select" aria-label="Plantilla" hidden></select>
+      <button type="button" class="btn btn--negro btn--chico" id="wa-usar">Usar plantilla sugerida</button>
+    </div>
+    <div class="wa-grid">
+      <div>
+        {{ form.mensaje_whatsapp }}
+        <span class="wa-pendientes" id="wa-pendientes" hidden></span>
+        <ul class="wa-consejos">
+          <li>Completa lo que está entre [corchetes] y borra las líneas que no apliquen.</li>
+          <li>El enlace al comunicado en la Landing se agrega solo al lanzar.</li>
+          <li>Si lo dejas vacío, el portal arma el mensaje con el título y el texto del paso 4.</li>
+        </ul>
+      </div>
+      <div class="wa-vista" aria-live="polite">
+        <p class="wa-vista__titulo">Así se verá en WhatsApp</p>
+        <div class="wa-burbuja" id="wa-burbuja"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="barra-lanzar">
+    <span class="resumen" id="resumen">Elige un tipo de comunicación</span>
+    <button class="btn btn--primario btn--grande" type="submit" id="btn-lanzar">Lanzar comunicación</button>
+  </div>
+</form>
+{{ matriz|json_script:"matriz-data" }}
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'comunicaciones/js/comunicar.js' %}?v={{ v }}"></script>{% endblock %}

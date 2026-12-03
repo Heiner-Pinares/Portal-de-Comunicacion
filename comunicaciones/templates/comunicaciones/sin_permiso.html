@@ -1,0 +1,9 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}Sin acceso{% endblock %}
+{% block pagina_clase %}pagina--centro{% endblock %}
+{% block contenido %}
+<h1>Esta sección es solo para las administradoras</h1>
+<p class="sub">«Administrar matriz y personas» se abre únicamente desde las laptops registradas de quienes administran el portal.</p>
+<p class="nota">Tu equipo se conecta desde la IP <strong>{{ request.ip }}</strong>{% if request.persona %} y está registrado a nombre de {{ request.persona.nombre }}{% endif %}.</p>
+<div class="acciones-centro"><a class="btn btn--primario" href="{% url 'comunicaciones:comunicar' %}">Volver al portal</a></div>
+{% endblock %}

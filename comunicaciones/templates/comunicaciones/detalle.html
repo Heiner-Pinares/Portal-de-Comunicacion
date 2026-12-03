@@ -1,0 +1,117 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}{{ c.titulo }}{% endblock %}
+{% block contenido %}
+<a class="volver" href="{% url 'comunicaciones:historico' %}">← Volver al histórico</a>
+
+{% if pedir_nombre %}
+<form class="quien-eres" method="post" action="{% url 'comunicaciones:soy' c.pk %}">
+  {% csrf_token %}
+  <div>
+    <strong>¿Quién eres?</strong>
+    <p>Elige tu nombre una sola vez. El portal recordará tu laptop y no te lo volverá a preguntar.</p>
+  </div>
+  <select name="persona" id="quien-persona" required aria-label="Tu nombre">
+    <option value="">Elige tu nombre</option>
+    {% for p in personas %}<option value="{{ p.pk }}">{{ p.nombre }}</option>{% endfor %}
+    <option value="otro">No estoy en la lista</option>
+  </select>
+  <input type="text" name="nombre" id="quien-nombre" placeholder="Nombre y apellido" autocomplete="name" aria-label="Tu nombre" hidden>
+  <button class="btn btn--negro" type="submit">Registrar</button>
+</form>
+{% endif %}
+<script>
+  (function () {
+    var sel = document.getElementById('quien-persona'), txt = document.getElementById('quien-nombre');
+    if (!sel) return;
+    sel.addEventListener('change', function () {
+      txt.hidden = sel.value !== 'otro'; txt.required = !txt.hidden; if (!txt.hidden) txt.focus();
+    });
+  })();
+</script>
+
+<section class="caja">
+  <div class="tarjeta__tags">
+    <span class="tag cat-{{ c.tipo.categoria }}">{{ c.tipo.tema }}</span>
+    {% if c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% endif %}
+    {% if c.urgente %}<span class="tag tag--urgente">Urgente</span>{% endif %}
+  </div>
+  <h1>{{ c.titulo }}</h1>
+  {% if c.subtitulo %}<p class="detalle__subtitulo">{{ c.subtitulo }}</p>{% endif %}
+  <p class="sub">{{ c.area.nombre }} · lanzada el {{ c.fecha|date:"j \d\e F \d\e Y, H:i" }} · por {{ c.medios_texto }} · lanzó {{ c.lanzado_por_nombre }}</p>
+  <div class="comunicado {% if not c.flyer %}comunicado--sin-flyer{% endif %}">
+    <div class="comunicado__texto">{{ c.mensaje|linebreaks }}</div>
+    {% if c.flyer %}
+    <a class="comunicado__flyer" href="{% url 'comunicaciones:ver_flyer' c.pk %}" target="_blank" rel="noopener">
+      <img src="{{ c.flyer.url }}" alt="Flyer de {{ c.titulo }}">
+      <span>Ver flyer completo</span>
+    </a>
+    {% endif %}
+  </div>
+</section>
+
+{% if ver_seguimiento %}
+<div class="stats" id="seguimiento">
+  <div class="stat stat--vio"><small>Personas que lo vieron</small><strong>{{ stats_vistas.personas }}</strong></div>
+  <div class="stat"><small>Vistas en total</small><strong>{{ stats_vistas.vistas }}</strong></div>
+  <div class="stat"><small>Abrieron el flyer</small><strong>{% if c.flyer %}{{ stats_vistas.flyer }}{% else %}·{% endif %}</strong></div>
+  <div class="stat stat--pend"><small>Sin nombre registrado</small><strong>{{ stats_vistas.sin_nombre }}</strong></div>
+</div>
+
+<section class="caja">
+  <div class="caja__cab">
+    <h2>Quién lo vio</h2>
+    <a class="btn btn--suave" href="{% url 'comunicaciones:exportar_detalle' c.pk %}">Exportar a Excel</a>
+  </div>
+  <div class="tabla-caja">
+    <table class="tabla">
+      <thead><tr><th>Persona</th><th>Llegó por</th><th>Veces</th><th>¿Abrió el flyer?</th><th>Primera vez</th><th>Última vez</th></tr></thead>
+      <tbody>
+        {% for v in vistas %}
+        <tr>
+          <td>{% if v.nombre %}<strong>{{ v.nombre }}</strong>{% if v.destinatario %}<small>{{ v.destinatario.cargo }}</small>{% endif %}{% else %}<span class="texto-suave">Sin nombre</span><small>Equipo no registrado{% if v.ip %} · IP {{ v.ip }}{% endif %}</small>{% endif %}</td>
+          <td>{{ v.get_origen_display }}</td>
+          <td>{{ v.veces }}</td>
+          <td>{% if not c.flyer %}·{% elif v.abrio_flyer %}<span class="estado estado--ok">Sí</span>{% else %}<span class="estado estado--pend">No</span>{% endif %}</td>
+          <td class="nowrap">{{ v.primera|date:"d/m/Y H:i" }}</td>
+          <td class="nowrap">{{ v.ultima|date:"d/m/Y H:i" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6">Todavía nadie lo abrió. Las vistas de quien lo lanzó no se cuentan.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="nota-tabla">Se cuenta una vez por persona cada vez que abre el comunicado desde el portal, el enlace del correo o el enlace del mensaje de WhatsApp. El nombre se pide una sola vez en cada navegador. La persona se reconoce por la IP fija de su laptop; si la IP no está registrada, se le pide elegir su nombre una vez. «Abrió el flyer» se marca al pulsar «Ver flyer completo»; el flyer adjunto en el correo no se puede rastrear.</p>
+</section>
+
+{% if recepciones %}
+<section class="caja">
+  <div class="caja__cab">
+    <h2>Destinatarios ({{ stats.destinatarios }})</h2>
+    {% if stats.pendientes_correo %}
+    <form method="post" action="{% url 'comunicaciones:recordar' c.pk %}">{% csrf_token %}
+      <button class="btn btn--primario" type="submit">Recordar a los {{ stats.pendientes_correo }} pendientes</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="sub" style="margin: -6px 0 14px">{{ stats.recibieron }} de {{ stats.destinatarios }} lo recibieron y {{ stats.vieron }} lo abrieron. «Lo vio» se marca con su enlace personal del correo o cuando el portal la reconoce por su cuenta.</p>
+  <div class="tabla-caja">
+    <table class="tabla">
+      <thead><tr><th>Destinatario</th><th>Área</th><th>Recibió por</th><th>¿Lo vio?</th><th>Fecha y hora</th></tr></thead>
+      <tbody>
+        {% for r in recepciones %}
+        <tr>
+          <td><strong>{{ r.destinatario.nombre }}</strong>{% if r.destinatario.cargo %}<small>{{ r.destinatario.cargo }}</small>{% endif %}</td>
+          <td>{{ r.destinatario.area.nombre_corto }}</td>
+          <td>{{ r.recibio_por }}</td>
+          <td>{% if r.visto_en %}<span class="estado estado--ok">Lo vio</span>{% else %}<span class="estado estado--pend">Pendiente</span>{% if r.recordatorios %}<small>{{ r.recordatorios }} recordatorio{{ r.recordatorios|pluralize }}</small>{% endif %}{% endif %}</td>
+          <td class="nowrap">{% if r.visto_en %}{{ r.visto_en|date:"d/m/Y H:i" }}{% else %}·{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

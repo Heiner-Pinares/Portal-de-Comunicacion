@@ -1,0 +1,57 @@
+[
+ {
+  "tema": "Cambios en la organización",
+  "nombre": "Cambios en la organización",
+  "texto": "📢 Equipo Facturación\n¡Tenemos novedades en nuestro equipo! 👥\n\nA partir del *[fecha]*, [describe el cambio: nuevo integrante, cambio de rol o nueva estructura].\n\n💡 ¿Qué cambia para ti?\n🔹 [Cambio 1]\n🔹 [Cambio 2]\n\n🔗 Conoce el detalle aquí: [enlace al comunicado en la Landing Page]\n\n¡Sigamos creciendo juntos como equipo! 🚀"
+ },
+ {
+  "tema": "Política de calidad",
+  "nombre": "Política de calidad",
+  "texto": "📢 Equipo Facturación\n¡Conoce nuestra *Política de Calidad* [actualizada]! ✅\n\nEsta política refleja nuestro compromiso con [resumen en una línea] y guía la forma en que trabajamos día a día.\n\n💡 Puntos clave:\n🔹 [Punto 1]\n🔹 [Punto 2]\n\n🔗 Revísala completa aquí: [enlace al comunicado en la Landing Page]\n\n🎯 Conocerla y aplicarla es parte de nuestro Sistema de Gestión de Calidad.\n\n¡La calidad la construimos entre todos! 🚀"
+ },
+ {
+  "tema": "Cambios en el SGC y en los procesos",
+  "nombre": "Cambios en el SGC y en los procesos",
+  "texto": "📢 Equipo Facturación\n⚠️ *Cambio en [nombre del proceso]*\n\nA partir del *[fecha]*, [qué cambia, en una o dos líneas].\n\n🔍 ¿A quién impacta?\n🔹 [Área o rol 1]\n🔹 [Área o rol 2]\n\n📌 ¿Qué debes hacer?\n🔹 [Acción 1]\n🔹 [Acción 2]\n\n🔗 Detalle del cambio: [enlace al comunicado en la Landing Page]\n❓ Consultas: [nombre o área de contacto]\n\n¡Gracias por sumarte a la mejora! 🚀"
+ },
+ {
+  "tema": "Difusión de documentos",
+  "nombre": "Difusión de documentos",
+  "texto": "📢 Equipo Facturación\n📄 ¡[Nuevo documento / Documento actualizado] disponible!\n\n*[Código] – [Nombre del documento]* · Versión [X]\n\n✏️ Principales cambios:\n🔹 [Cambio 1]\n🔹 [Cambio 2]\n\nRecuerda que puedes encontrarlo a través de:\n🔹 SharePoint de la Gerencia.\n🔹 Landing Page.\n🔗 [enlace al comunicado en la Landing Page]\n\n🎯 Usa siempre la versión vigente publicada en el repositorio.\n\n¡Trabajemos con documentos al día! ✅"
+ },
+ {
+  "tema": "Matriz de riesgos y oportunidades",
+  "nombre": "Matriz de riesgos y oportunidades",
+  "texto": "📢 Equipo Facturación\n🧭 *Matriz de Riesgos y Oportunidades [actualizada]*\n\nHemos [identificado / actualizado] los riesgos y oportunidades de [proceso o área] para [periodo].\n\n💡 Lo más importante:\n🔹 [Riesgo u oportunidad 1 y su acción]\n🔹 [Riesgo u oportunidad 2 y su acción]\n\n🔗 Revisa la matriz aquí: [enlace al comunicado en la Landing Page]\n\n🎯 Anticiparnos a los riesgos nos ayuda a evitar errores y aprovechar oportunidades de mejora.\n\n¡Gestionemos con visión preventiva! 🚀"
+ },
+ {
+  "tema": "Despliegue operativo",
+  "nombre": "Despliegue operativo",
+  "texto": "📢 Equipo Facturación\n🛠️ *Despliegue: [nombre del procedimiento, manual, bitácora o checklist]*\n\nDesde el *[fecha]* aplicamos [el nuevo / la actualización del] [documento] en [proceso].\n\n📌 ¿Qué debes hacer?\n🔹 [Acción 1]\n🔹 [Acción 2]\n\nRecuerda que puedes encontrarlo a través de:\n🔹 SharePoint de la Gerencia.\n🔹 Landing Page.\n🔗 [enlace al comunicado en la Landing Page]\n\n❓ Dudas: [nombre o área de contacto]\n\n¡Pongámoslo en práctica desde hoy! 🚀"
+ },
+ {
+  "tema": "Planificación y resultados de auditorías",
+  "nombre": "Auditorías del SGC: planificación",
+  "texto": "📢 Equipo Facturación\n🗓️ *Auditoría [interna / externa] del SGC*\n\nSe realizará del *[fecha de inicio]* al *[fecha de fin]* y abarcará [procesos o áreas].\n\n✅ ¿Cómo prepararnos?\n🔹 Tener a la mano las evidencias de nuestros controles.\n🔹 Verificar que usamos la versión vigente de los documentos.\n🔹 [Otra indicación]\n\n🔗 Plan de auditoría: [enlace al comunicado en la Landing Page]\n\n🎯 La auditoría es una oportunidad para mostrar cómo trabajamos y seguir mejorando.\n\n¡Vamos con todo, equipo! 💪"
+ },
+ {
+  "tema": "Planificación y resultados de auditorías",
+  "nombre": "Auditorías del SGC: resultados",
+  "texto": "📢 Equipo Facturación\n📊 *Resultados de la auditoría [interna / externa] del SGC*\n\nGracias a todos por su compromiso durante la auditoría del [fecha].\n\n🔎 Resultados:\n🔹 Fortalezas: [resumen]\n🔹 Hallazgos: [número y tipo]\n🔹 Próximos pasos: [acciones y plazo]\n\n🔗 Informe completo: [enlace al comunicado en la Landing Page]\n\n¡Seguimos fortaleciendo nuestro Sistema de Gestión de Calidad! 🚀"
+ },
+ {
+  "tema": "No conformidades y fallas",
+  "nombre": "No conformidades y fallas",
+  "texto": "📢 Equipo Facturación\n🚨 *No conformidad identificada en [proceso]*\n\nEl *[fecha]* se identificó [descripción breve de la falla o no conformidad].\n\n🛠️ Acciones en curso:\n🔹 [Acción inmediata]\n🔹 [Responsable y plazo]\n\n📌 Mientras tanto: [indicación para el equipo, si aplica]\n\n🔗 Detalle: [enlace al comunicado en la Landing Page]\n\n🎯 Reportar a tiempo nos permite corregir y mejorar. Si identificas una no conformidad, regístrala en el *Portal de No Conformidades*.\n\n¡Hagamos de la mejora continua parte de nuestro día a día! 🚀"
+ },
+ {
+  "tema": "Planificación de ciclos de facturación",
+  "nombre": "Planificación de ciclos de facturación",
+  "texto": "📢 Equipo Facturación\n🗓️ *Planificación de ciclos de facturación – [mes y año]*\n\nCompartimos el calendario de ciclos de este mes:\n🔹 Ciclo [XX]: [fecha]\n🔹 Ciclo [XX]: [fecha]\n🔹 Ciclo [XX]: [fecha]\n\n⚠️ Fechas clave: [cortes, validaciones o hitos]\n\n🔗 Calendario completo: [enlace al comunicado en la Landing Page]\n❓ Coordinaciones: [nombre o área de contacto]\n\n¡Gracias por su apoyo para cumplir cada ciclo a tiempo! ✅"
+ },
+ {
+  "tema": "Oferta comercial",
+  "nombre": "Oferta comercial",
+  "texto": "📢 Jefaturas GFAC\n💼 *[Nueva / Actualización de] oferta comercial: [nombre de la oferta]*\n\nVentas informa que desde el *[fecha]* [qué se lanza o cambia].\n\n🔍 Impacto en facturación:\n🔹 [Impacto 1: configuración, conceptos o tarifas]\n🔹 [Impacto 2]\n\n📌 Acciones sugeridas: [validaciones o preparación necesaria]\n\n🔗 Detalle de la oferta: [enlace al comunicado en la Landing Page]\n\nGracias por revisarlo con sus equipos. ✅"
+ }
+]

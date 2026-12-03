@@ -1,0 +1,406 @@
+from datetime import timedelta
+from pathlib import Path
+from urllib.parse import quote
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Prefetch, Q
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.formats import date_format
+from django.utils.http import content_disposition_header
+from django.views.decorators.http import require_POST
+
+from . import exportar, servicios
+from .forms import NuevaComunicacionForm, tipos_del_portal
+from .middleware import COOKIE_NOMBRE, UN_ANIO, nombre_de_cuenta
+from .models import (Area, Audiencia, Comunicacion, DatosMatriz, Destinatario, Envio, Medio, Recepcion,
+                     TipoComunicacion, Visualizacion)
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+
+# ------------------------------------------------------------------ utilidades
+def _comunicaciones():
+    return (
+        Comunicacion.objects.select_related("tipo", "area")
+        .prefetch_related(Prefetch("envios", queryset=Envio.objects.select_related("medio")))
+        .annotate(
+            total_dest=Count("recepciones", distinct=True),
+            vistos=Count("recepciones", filter=Q(recepciones__visto_en__isnull=False), distinct=True),
+            envios_pend=Count("envios", filter=~Q(envios__estado=Envio.ENVIADO), distinct=True),
+            personas=Count("visualizaciones", distinct=True),
+            vieron_flyer=Count("visualizaciones", filter=Q(visualizaciones__abrio_flyer=True), distinct=True),
+        )
+        .order_by("-fecha")  # con agregaciones Django no aplica Meta.ordering
+    )
+
+
+def _es_jefatura(user):
+    d = getattr(user, "destinatario", None)
+    return bool(d and d.es_jefatura)
+
+
+def _visibles(qs, user):
+    """Lo marcado «Solo jefaturas» solo lo ven las jefaturas, quien lo lanzó y los administradores."""
+    if user.is_staff or _es_jefatura(user):
+        return qs
+    return qs.filter(Q(audiencia=Audiencia.GERENCIA) | Q(lanzado_por=user))
+
+
+def _puede_ver_seguimiento(user, c):
+    return user.is_staff or _es_jefatura(user) or c.lanzado_por_id == user.pk
+
+
+def _guardar_nombre(respuesta, nombre):
+    respuesta.set_cookie(COOKIE_NOMBRE, quote(nombre[:120]), max_age=UN_ANIO, samesite="Lax")
+    return respuesta
+
+
+def _descarga(contenido, tipo, nombre):
+    resp = HttpResponse(contenido, content_type=tipo)
+    resp["Content-Disposition"] = content_disposition_header(True, nombre)  # admite tildes en el nombre
+    return resp
+
+
+# ------------------------------------------------------------------ Comunicar
+def _matriz_para_js():
+    datos = {}
+    for t in tipos_del_portal().prefetch_related("medios", "plantillas"):
+        datos[str(t.pk)] = {
+            "tema": t.tema,
+            "audiencia": t.audiencia_sugerida,
+            "medios": [m.pk for m in t.medios.all()],
+            "plantillas": [{"nombre": p.nombre, "texto": p.texto} for p in t.plantillas.all()],
+        }
+    return datos
+
+
+@login_required
+def comunicar(request):
+    if request.method == "POST":
+        form = NuevaComunicacionForm(request.POST, request.FILES)
+        if nombre_de_cuenta(request):
+            datos = request.POST.copy()
+            datos["lanzado_por_nombre"] = nombre_de_cuenta(request)
+            form = NuevaComunicacionForm(datos, request.FILES)
+        if form.is_valid():
+            c = form.save(commit=False)
+            c.lanzado_por = request.user
+            c.visitante_autor = request.visitante
+            c.save()
+            servicios.lanzar(c, form.cleaned_data["medios"], request)
+            return _guardar_nombre(redirect("comunicaciones:lanzada", pk=c.pk), c.lanzado_por_nombre)
+    else:
+        inicial = {}
+        d = getattr(request.user, "destinatario", None)
+        if d:
+            inicial["area"] = d.area_id
+        inicial["lanzado_por_nombre"] = nombre_de_cuenta(request) or request.nombre_visitante
+        inicial["frase_motivadora"] = "Juntos por la excelencia operativa"
+        form = NuevaComunicacionForm(initial=inicial)
+    if nombre_de_cuenta(request):
+        # Reconocida por su cuenta: el nombre no se puede cambiar a mano
+        form.fields["lanzado_por_nombre"].widget.attrs["readonly"] = True
+
+    tipos = list(tipos_del_portal())
+    grupos = [(etiqueta, [t for t in tipos if t.categoria == cod]) for cod, etiqueta in TipoComunicacion.CATEGORIAS]
+    return render(request, "comunicaciones/comunicar.html", {
+        "seccion": "comunicar",
+        "form": form,
+        "grupos": [g for g in grupos if g[1]],
+        "medios": Medio.objects.all(),
+        "matriz": _matriz_para_js(),
+        "tipo_elegido": str(form["tipo"].value() or ""),
+        "audiencia_elegida": form["audiencia"].value() or "",
+        "medios_elegidos": [str(v) for v in (form["medios"].value() or [])],
+        "paleta": settings.PALETA_DIFUSION,
+        "acceso_libre": settings.PORTAL_ACCESO_LIBRE,
+    })
+
+
+@login_required
+def plantilla_flyer(request):
+    """Plantilla del flyer en PowerPoint. Con datos (título, subtítulo, cuerpo, frase) la devuelve prellenada."""
+    datos = {
+        "titulo": request.GET.get("titulo", "")[:140],
+        "subtitulo": request.GET.get("subtitulo", "")[:120],
+        "cuerpo": request.GET.get("cuerpo", "")[:2000],
+        "frase": request.GET.get("frase", "")[:80],
+    }
+    if any(datos.values()) or request.GET.get("prellenar"):
+        contenido = servicios.flyer_prellenado(**datos)
+    else:
+        contenido = servicios.RUTA_PLANTILLA_FLYER.read_bytes()
+    return _descarga(contenido, PPTX, "Flyer_GFAC_plantilla.pptx")
+
+
+@login_required
+def lanzada(request, pk):
+    c = get_object_or_404(_comunicaciones(), pk=pk)
+    texto_wa = servicios.texto_whatsapp(c, request)
+    return render(request, "comunicaciones/lanzada.html", {
+        "seccion": "comunicar", "c": c, "texto_wa": texto_wa,
+        "sharepoint_url": settings.SHAREPOINT_CARPETA_URL,
+    })
+
+
+@login_required
+def archivo_sharepoint(request, pk):
+    """Descarga el flyer con el nombre que debe tener en SharePoint."""
+    c = get_object_or_404(_comunicaciones(), pk=pk, flyer__gt="")
+    nombre, contenido = servicios.archivo_para_sharepoint(c, request)
+    respuesta = HttpResponse(contenido, content_type="application/octet-stream")
+    respuesta["Content-Disposition"] = content_disposition_header(True, nombre)
+    return respuesta
+
+
+@login_required
+@require_POST
+def marcar_landing(request, pk):
+    envio = get_object_or_404(Envio, comunicacion_id=pk, medio__codigo=Medio.LANDING)
+    if envio.estado != Envio.ENVIADO:
+        envio.estado = Envio.ENVIADO
+        envio.fecha_envio = timezone.now()
+        envio.detalle = f"Subido a SharePoint por {envio.comunicacion.lanzado_por_nombre}"
+        envio.save()
+        envio.comunicacion.recepciones.filter(recibio_por="Landing").update(recibido=True)
+    if request.headers.get("x-requested-with") == "fetch":
+        return JsonResponse({"ok": True, "fecha": date_format(timezone.localtime(envio.fecha_envio), "d/m/Y H:i")})
+    return redirect("comunicaciones:lanzada", pk=pk)
+
+
+@login_required
+@require_POST
+def marcar_whatsapp(request, pk):
+    envio = get_object_or_404(Envio, comunicacion_id=pk, medio__codigo=Medio.WHATSAPP)
+    if envio.estado != Envio.ENVIADO:
+        envio.estado = Envio.ENVIADO
+        envio.fecha_envio = timezone.now()
+        envio.detalle = f"Enviado por {envio.comunicacion.lanzado_por_nombre}"
+        envio.save()
+    if request.headers.get("x-requested-with") == "fetch":
+        return JsonResponse({"ok": True, "fecha": date_format(timezone.localtime(envio.fecha_envio), "d/m/Y H:i")})
+    return redirect("comunicaciones:lanzada", pk=pk)
+
+
+# ------------------------------------------------------------------ Histórico
+def _filtrar_historico(request):
+    qs = _visibles(_comunicaciones(), request.user)
+    f = {k: request.GET.get(k, "") for k in ("tipo", "para", "area", "mes")}
+    if f["tipo"]:
+        qs = qs.filter(tipo_id=f["tipo"])
+    if f["para"]:
+        qs = qs.filter(audiencia=f["para"])
+    if f["area"]:
+        qs = qs.filter(area_id=f["area"])
+    if f["mes"]:
+        try:
+            anio, mes = (int(x) for x in f["mes"].split("-"))
+            qs = qs.filter(fecha__year=anio, fecha__month=mes)
+        except ValueError:
+            f["mes"] = ""
+    return qs, f
+
+
+@login_required
+def historico(request):
+    qs, f = _filtrar_historico(request)
+    meses = [(f"{d.year}-{d.month:02d}", date_format(d, "F Y").capitalize())
+             for d in Comunicacion.objects.dates("fecha", "month", order="DESC")]
+    urgentes = _visibles(Comunicacion.objects.select_related("area"), request.user).filter(
+        urgente=True, fecha__gte=timezone.now() - timedelta(days=15))
+    return render(request, "comunicaciones/historico.html", {
+        "seccion": "historico",
+        "comunicaciones": qs,
+        "f": f,
+        "vista": "tabla" if request.GET.get("vista") == "tabla" else "tarjetas",
+        "tipos": TipoComunicacion.objects.all(),
+        "areas": Area.objects.all(),
+        "meses": meses,
+        "urgentes": urgentes,
+        "query_sin_vista": "&".join(f"{k}={v}" for k, v in f.items() if v),
+    })
+
+
+@login_required
+def exportar_historico(request):
+    qs, _ = _filtrar_historico(request)
+    return _descarga(exportar.libro_historico(qs), XLSX, f"historico_comunicaciones_{timezone.localdate():%Y%m%d}.xlsx")
+
+
+@login_required
+def detalle(request, pk):
+    c = get_object_or_404(_visibles(_comunicaciones(), request.user), pk=pk)
+    servicios.marcar_visto(c, request)
+    origen = servicios.ORIGEN_POR_PARAMETRO.get(request.GET.get("o", ""), Visualizacion.PORTAL)
+    destinatario = None
+    if request.GET.get("r"):
+        rec = Recepcion.objects.filter(comunicacion=c, token=request.GET["r"]).select_related("destinatario").first()
+        destinatario = rec.destinatario if rec else None
+    servicios.registrar_vista(c, request, origen=origen, destinatario=destinatario)
+
+    es_autor = request.visitante == c.visitante_autor
+    contexto = {
+        "seccion": "historico", "c": c, "ver_seguimiento": _puede_ver_seguimiento(request.user, c),
+        "pedir_nombre": not request.nombre_visitante and not nombre_de_cuenta(request) and not es_autor
+                        and not destinatario,
+        "personas": Destinatario.objects.filter(activo=True).order_by("nombre"),
+    }
+    if contexto["ver_seguimiento"]:
+        vistas = list(c.visualizaciones.select_related("destinatario__area"))
+        recepciones = list(c.recepciones.select_related("destinatario__area"))
+        vieron = sum(1 for r in recepciones if r.visto_en)
+        contexto.update({
+            "vistas": vistas,
+            "stats_vistas": {"personas": len(vistas), "vistas": sum(v.veces for v in vistas),
+                             "flyer": sum(1 for v in vistas if v.abrio_flyer),
+                             "sin_nombre": sum(1 for v in vistas if not v.nombre)},
+            "recepciones": recepciones,
+            "stats": {"destinatarios": len(recepciones), "recibieron": sum(1 for r in recepciones if r.recibido),
+                      "vieron": vieron, "pendientes": len(recepciones) - vieron,
+                      "pendientes_correo": sum(1 for r in recepciones if not r.visto_en and r.destinatario.correo)},
+        })
+    return render(request, "comunicaciones/detalle.html", contexto)
+
+
+@login_required
+def ver_flyer(request, pk):
+    """Abre el flyer y deja registrado que esta persona lo revisó."""
+    c = get_object_or_404(_visibles(Comunicacion.objects.all(), request.user), pk=pk)
+    if not c.flyer:
+        return redirect(c.get_absolute_url())
+    servicios.registrar_vista(c, request, flyer=True)
+    return redirect(c.flyer.url)
+
+
+@login_required
+@require_POST
+def soy(request, pk):
+    """
+    La persona elige su nombre una vez. Si su laptop aún no tiene IP registrada, se le asigna la IP
+    desde la que entra, así las siguientes veces se la reconoce sola (salvo a las administradoras,
+    cuya IP solo se registra en la administración).
+    """
+    c = get_object_or_404(Comunicacion, pk=pk)
+    elegido = request.POST.get("persona", "")
+    persona = Destinatario.objects.filter(pk=elegido, activo=True).first() if elegido.isdigit() else None
+    nombre = persona.nombre if persona else " ".join(request.POST.get("nombre", "").split())[:120]
+    if not nombre:
+        return redirect(c.get_absolute_url())
+    servicios.asignar_nombre(request, nombre, persona)
+    if (persona and not persona.ip and not persona.administra_portal and request.ip
+            and request.ip not in settings.PORTAL_IPS_LOCALES and not Destinatario.objects.filter(ip=request.ip).exists()):
+        persona.ip = request.ip
+        persona.save(update_fields=["ip"])
+    messages.success(request, f"Gracias, {nombre}. Quedó registrado que viste este comunicado.")
+    return _guardar_nombre(redirect(c.get_absolute_url()), nombre)
+
+
+def abrir(request, token):
+    """Enlace personal del correo: marca «Lo vio» y lleva al comunicado indicando quién es."""
+    r = get_object_or_404(Recepcion, token=token)
+    if not r.visto_en:
+        r.visto_en = timezone.now()
+        r.save(update_fields=["visto_en"])
+    return redirect(f"{r.comunicacion.get_absolute_url()}?o=correo&r={r.token}")
+
+
+@login_required
+@require_POST
+def recordar(request, pk):
+    c = get_object_or_404(Comunicacion, pk=pk)
+    if not _puede_ver_seguimiento(request.user, c):
+        return redirect(c.get_absolute_url())
+    n = servicios.recordar_pendientes(c, request)
+    messages.success(request, f"Se envió el recordatorio a {n} persona{'s' if n != 1 else ''}." if n
+                     else "No hay pendientes con correo registrado.")
+    return redirect(c.get_absolute_url())
+
+
+@login_required
+def exportar_detalle(request, pk):
+    c = get_object_or_404(Comunicacion.objects.select_related("tipo", "area"), pk=pk)
+    if not _puede_ver_seguimiento(request.user, c):
+        return redirect(c.get_absolute_url())
+    return _descarga(exportar.libro_detalle(c), XLSX, f"seguimiento_comunicacion_{c.pk}.xlsx")
+
+
+# ------------------------------------------------------------------ Matriz
+def _cabecera_matriz():
+    d = DatosMatriz.vigente()
+    if d:
+        version = f"Versión {d.version}" + (f" · {d.fecha:%d/%m/%Y}" if d.fecha else "")
+        return {"codigo": d.codigo, "version": version, "proceso": d.proceso, "nota": d.nota,
+                "leyenda": d.medios, "oficial": bool(d.archivo), "importado": d.importado_en}
+    return {"codigo": settings.MATRIZ_CODIGO, "version": settings.MATRIZ_VERSION, "proceso": settings.MATRIZ_PROCESO,
+            "nota": "", "leyenda": {}, "oficial": False, "importado": None}
+
+
+@login_required
+def matriz(request):
+    categoria = request.GET.get("categoria", "")
+    tipos = TipoComunicacion.objects.prefetch_related("medios")
+    if categoria:
+        tipos = tipos.filter(categoria=categoria)
+    cab = _cabecera_matriz()
+    leyenda = cab.pop("leyenda")
+    # Medios de la leyenda que cubre el portal (1 WhatsApp, 4 Correo, 6 SharePoint y 8 Landing)
+    en_portal = {"1", "4", "6", "8"}
+    return render(request, "comunicaciones/matriz.html", {
+        "seccion": "matriz",
+        "tipos": tipos,
+        "categorias": [(c, TipoComunicacion.ETIQUETA_CORTA[c]) for c, _ in TipoComunicacion.CATEGORIAS],
+        "categoria": categoria,
+        "leyenda": [(n, nombre, n in en_portal) for n, nombre in leyenda.items()],
+        **cab,
+    })
+
+
+@login_required
+@require_POST
+def subir_matriz(request):
+    """El Superusuario sube la nueva versión del Excel oficial (se actualiza una vez al año)."""
+    import tempfile
+
+    from .importar import importar_matriz
+
+    if not getattr(request, "es_admin", False):
+        return render(request, "comunicaciones/sin_permiso.html", status=403)
+    archivo = request.FILES.get("archivo")
+    if not archivo or not archivo.name.lower().endswith(".xlsx"):
+        messages.error(request, "Elige el Excel de la matriz (.xlsx).")
+        return redirect("comunicaciones:matriz")
+    if archivo.size > 20 * 1024 * 1024:
+        messages.error(request, "El archivo no puede pasar de 20 MB.")
+        return redirect("comunicaciones:matriz")
+    with tempfile.TemporaryDirectory() as carpeta:
+        ruta = Path(carpeta) / Path(archivo.name).name
+        with ruta.open("wb") as destino:
+            for parte in archivo.chunks():
+                destino.write(parte)
+        try:
+            r = importar_matriz(ruta)
+        except Exception as exc:  # archivo que no tiene el formato de la matriz
+            messages.error(request, f"No se pudo leer la matriz: {exc}")
+            return redirect("comunicaciones:matriz")
+    d = r["datos"]
+    texto = f"Se cargó {d.codigo} versión {d.version}: {r['actualizados']} temas actualizados"
+    if r["nuevos"]:
+        texto += f" y {r['nuevos']} nuevos (revisa sus medios y su nombre en «Comunicar»)"
+    messages.success(request, texto + ".")
+    return redirect("comunicaciones:matriz")
+
+
+@login_required
+def exportar_matriz(request):
+    """Descarga el Excel oficial importado. Si no hay, arma uno con lo que tiene el portal."""
+    d = DatosMatriz.vigente()
+    if d and d.archivo:
+        with d.archivo.open("rb") as f:
+            return _descarga(f.read(), XLSX, Path(d.archivo.name).name)
+    return _descarga(exportar.libro_matriz(TipoComunicacion.objects.prefetch_related("medios")), XLSX,
+                     f"{settings.MATRIZ_CODIGO}_matriz_comunicacion.xlsx")

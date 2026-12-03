@@ -1,0 +1,18 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}Cambiar contraseña{% endblock %}
+{% block pagina_clase %}pagina--angosta{% endblock %}
+{% block contenido %}
+<div class="encabezado"><div><h1>Cambiar contraseña</h1><p class="sub">Tu contraseña inicial es tu código C. Te recomendamos cambiarla por una propia.</p></div></div>
+<form class="caja form-usuario" method="post">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="error-bloque">{{ form.non_field_errors.0 }}</div>{% endif %}
+  {% for campo in form %}
+  <div class="campo">
+    <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+    {{ campo }}
+    {% if campo.errors %}<p class="error">{{ campo.errors.0 }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  <button class="btn btn--primario" type="submit">Guardar contraseña</button>
+</form>
+{% endblock %}

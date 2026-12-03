@@ -1,0 +1,5 @@
+<div class="campo {% if ancho == 2 %}campo--doble{% endif %}">
+  <label for="{{ campo.id_for_label }}">{{ campo.label }}{% if not campo.field.required %} <span>(opcional)</span>{% endif %}</label>
+  {{ campo }}
+  {% if campo.errors %}<p class="error">{{ campo.errors.0 }}</p>{% endif %}
+</div>

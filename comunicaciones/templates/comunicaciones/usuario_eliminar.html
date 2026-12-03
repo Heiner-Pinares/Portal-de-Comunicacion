@@ -1,0 +1,13 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}Eliminar usuario{% endblock %}
+{% block pagina_clase %}pagina--centro{% endblock %}
+{% block contenido %}
+<h1>¿Eliminar a {{ nombre }}?</h1>
+<p class="sub">Se borra su usuario <strong>{{ cuenta.username }}</strong>{% if persona %} y su ficha de persona{% endif %}. Esta acción no se puede deshacer.</p>
+<p class="nota">Si ya recibió comunicaciones, no se borra: se desactiva para conservar la evidencia del histórico.</p>
+<form class="acciones-centro" method="post">
+  {% csrf_token %}
+  <a class="btn btn--suave" href="{% url 'comunicaciones:usuario_editar' cuenta.pk %}">Cancelar</a>
+  <button class="btn btn--primario" type="submit">Sí, eliminar</button>
+</form>
+{% endblock %}
