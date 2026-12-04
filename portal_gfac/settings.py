@@ -120,13 +120,19 @@ PORTAL_DOMINIO_CORREO = os.environ.get("PORTAL_DOMINIO_CORREO", "claro.com.pe")
 # Cuentas que entran como administradoras de la matriz y del portal, separadas por coma (p. ej. alopez,ctapia)
 PORTAL_ADMINS = [c.strip().lower() for c in os.environ.get("PORTAL_ADMINS", "").split(",") if c.strip()]
 
-# Active Directory corporativo. El backend usa bind NTLM sobre LDAP protegido y
-# guarda solamente el perfil; la contrasena de Windows nunca se persiste.
+# Active Directory corporativo. El backend usa bind NTLM y guarda solamente el
+# perfil; la contrasena de Windows nunca se persiste. ``plano`` conserva la
+# compatibilidad con el portal 4DX (LDAP 389). StartTLS y LDAPS quedan
+# disponibles cuando Infraestructura entregue certificados vigentes.
 AD_ENABLED = _env_bool("AD_ENABLED", False)
 AD_HOST = os.environ.get("AD_HOST", "claro.pe").strip()
 AD_NETBIOS_DOMAIN = os.environ.get("AD_NETBIOS_DOMAIN", "CLARO").strip()
 AD_BASE_DN = os.environ.get("AD_BASE_DN", "dc=claro,dc=pe").strip()
-AD_MODE = os.environ.get("AD_MODE", "ldaps").strip().lower()
+_AD_MODE_RAW = os.environ.get("AD_MODE", "plano").strip().lower()
+_AD_MODE_ALIASES = {"plano": "plano", "plain": "plano", "ldap": "plano", "starttls": "starttls", "ldaps": "ldaps"}
+if _AD_MODE_RAW not in _AD_MODE_ALIASES:
+    raise ValueError("AD_MODE debe ser plano, starttls o ldaps.")
+AD_MODE = _AD_MODE_ALIASES[_AD_MODE_RAW]
 AD_PORT = int(os.environ.get("AD_PORT", "636" if AD_MODE == "ldaps" else "389"))
 AD_CA_CERT_FILE = os.environ.get("AD_CA_CERT_FILE", "").strip()
 AD_CONNECT_TIMEOUT = int(os.environ.get("AD_CONNECT_TIMEOUT", "5"))

@@ -20,7 +20,13 @@ if ($AdHabilitado) {
     $AdRequired = @("AD_HOST", "AD_NETBIOS_DOMAIN", "AD_BASE_DN", "AD_MODE", "PORTAL_PUBLIC_URL")
     $AdMissing = @($AdRequired | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
     if ($AdMissing.Count -gt 0) { throw "Active Directory habilitado pero faltan variables: $($AdMissing -join ', ')." }
-    if ($env:AD_MODE -notin @("ldaps", "starttls")) { throw "En produccion AD_MODE debe ser ldaps o starttls." }
+    $AdMode = (($env:AD_MODE + "").Trim().ToLowerInvariant())
+    if ($AdMode -notin @("plano", "plain", "ldap", "ldaps", "starttls")) {
+        throw "AD_MODE debe ser plano, starttls o ldaps."
+    }
+    if ($AdMode -in @("plano", "plain", "ldap")) {
+        Write-Warning "Active Directory usara LDAP/NTLM por el puerto 389 sin TLS, igual que 4DX. Migre a LDAPS o StartTLS cuando TI renueve los certificados."
+    }
     if ($env:PORTAL_PUBLIC_URL -notmatch '^https://') { throw "Active Directory requiere publicar el portal por HTTPS." }
     $CookiesSeguras = @("1", "true", "yes", "si") -contains (($env:DJANGO_SECURE_COOKIES + "").Trim().ToLowerInvariant())
     if (-not $CookiesSeguras) { throw "Active Directory requiere DJANGO_SECURE_COOKIES=true." }

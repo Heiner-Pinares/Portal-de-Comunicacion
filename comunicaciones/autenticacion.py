@@ -21,6 +21,14 @@ from .usuarios import partes_del_nombre
 
 log = logging.getLogger(__name__)
 
+MODOS_AD = {
+    "plano": "plano",
+    "plain": "plano",
+    "ldap": "plano",
+    "starttls": "starttls",
+    "ldaps": "ldaps",
+}
+
 
 class CredencialesADInvalidas(Exception):
     """Credenciales o cuenta no autorizada; se muestra siempre como error generico."""
@@ -79,19 +87,22 @@ def _validar_configuracion():
     obligatorias = (settings.AD_HOST, settings.AD_NETBIOS_DOMAIN, settings.AD_BASE_DN)
     if not all(obligatorias):
         raise ServicioADNoDisponible("configuracion incompleta")
-    if settings.AD_MODE not in {"ldap", "ldaps", "starttls"}:
+    if str(settings.AD_MODE).strip().lower() not in MODOS_AD:
         raise ServicioADNoDisponible("modo no soportado")
-    if not settings.DEBUG and settings.AD_MODE == "ldap":
-        raise ServicioADNoDisponible("transporte inseguro")
     if settings.AD_CA_CERT_FILE and not Path(settings.AD_CA_CERT_FILE).is_file():
         raise ServicioADNoDisponible("certificado CA inexistente")
+
+
+def _modo_ad():
+    return MODOS_AD[str(settings.AD_MODE).strip().lower()]
 
 
 def _consultar_ad(codigo, password):
     """Valida el bind NTLM y devuelve solo atributos de perfil, nunca la clave."""
     _validar_configuracion()
+    modo = _modo_ad()
     tls = None
-    if settings.AD_MODE in {"ldaps", "starttls"}:
+    if modo in {"ldaps", "starttls"}:
         tls = Tls(
             validate=ssl.CERT_REQUIRED,
             ca_certs_file=settings.AD_CA_CERT_FILE or None,
@@ -99,7 +110,7 @@ def _consultar_ad(codigo, password):
     servidor = Server(
         settings.AD_HOST,
         port=settings.AD_PORT,
-        use_ssl=settings.AD_MODE == "ldaps",
+        use_ssl=modo == "ldaps",
         tls=tls,
         connect_timeout=settings.AD_CONNECT_TIMEOUT,
         get_info=NONE,
@@ -117,7 +128,7 @@ def _consultar_ad(codigo, password):
         abierto = conexion.open()
         if abierto is False:
             raise ServicioADNoDisponible("conexion rechazada")
-        if settings.AD_MODE == "starttls" and not conexion.start_tls():
+        if modo == "starttls" and not conexion.start_tls():
             raise ServicioADNoDisponible("starttls rechazado")
         if not conexion.bind():
             descripcion = str((conexion.result or {}).get("description", ""))

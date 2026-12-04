@@ -96,8 +96,8 @@ AD_ENABLED=true
 AD_HOST=claro.pe
 AD_NETBIOS_DOMAIN=CLARO
 AD_BASE_DN=dc=claro,dc=pe
-AD_MODE=ldaps
-AD_PORT=636
+AD_MODE=plano
+AD_PORT=389
 AD_CA_CERT_FILE=
 AD_CONNECT_TIMEOUT=5
 AD_RECEIVE_TIMEOUT=10
@@ -122,8 +122,8 @@ Set-Item -Path Env:AD_ENABLED -Value "true"
 Set-Item -Path Env:AD_HOST -Value "claro.pe"
 Set-Item -Path Env:AD_NETBIOS_DOMAIN -Value "CLARO"
 Set-Item -Path Env:AD_BASE_DN -Value "dc=claro,dc=pe"
-Set-Item -Path Env:AD_MODE -Value "ldaps"
-Set-Item -Path Env:AD_PORT -Value "636"
+Set-Item -Path Env:AD_MODE -Value "plano"
+Set-Item -Path Env:AD_PORT -Value "389"
 Remove-Item -Path Env:AD_CA_CERT_FILE -ErrorAction SilentlyContinue
 Set-Item -Path Env:AD_CONNECT_TIMEOUT -Value "5"
 Set-Item -Path Env:AD_RECEIVE_TIMEOUT -Value "10"
@@ -135,7 +135,9 @@ Set-Item -Path Env:AD_RATE_LIMIT_ATTEMPTS -Value "5"
 Set-Item -Path Env:AD_RATE_LIMIT_WINDOW_SECONDS -Value "300"
 ```
 
-`AD_CA_CERT_FILE` puede quedar vacío si Python confía en la CA que firmó el certificado de `claro.pe`; de lo contrario indique la ruta absoluta al certificado CA en PEM. En producción `publicar_portal_windows.ps1` rechaza LDAP sin cifrar.
+`AD_MODE=plano` replica el mecanismo actualmente usado por 4DX: bind NTLM contra `claro.pe` por el puerto 389. El script permite publicarlo y muestra una advertencia porque ese tramo no usa TLS. También se aceptan `plain` y `ldap` como alias para facilitar la compatibilidad.
+
+Cuando TI renueve los certificados, cambie a `AD_MODE=ldaps`, `AD_PORT=636` o a `AD_MODE=starttls`, `AD_PORT=389`. `AD_CA_CERT_FILE` puede quedar vacío si Python confía en la CA; de lo contrario indique la ruta absoluta al certificado CA en PEM. Nunca desactive la validación TLS para esos dos modos.
 
 La pantalla AD debe exponerse exclusivamente por HTTPS: LDAPS protege la conexión entre el portal y AD, no el tramo entre el navegador y Waitress. Publique Waitress detrás de IIS con un certificado válido, configure `PORTAL_PUBLIC_URL=https://...` y haga que IIS sobrescriba `X-Forwarded-Proto: https`. El script de publicación bloquea AD si la URL no es HTTPS o las cookies seguras están desactivadas. La prueba `probar_ad` por consola sí puede ejecutarse antes de terminar IIS porque no pasa por el navegador.
 

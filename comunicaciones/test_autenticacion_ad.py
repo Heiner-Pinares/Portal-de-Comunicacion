@@ -211,12 +211,40 @@ class AutenticacionADTests(TestCase):
         self.assertFalse(crear_conexion.call_args.kwargs["auto_referrals"])
         self.assertEqual(tls.call_args.kwargs["validate"], ssl.CERT_REQUIRED)
 
+    @override_settings(DEBUG=False, AD_MODE="plano", AD_PORT=389)
+    def test_ldap_plano_funciona_en_produccion_como_4dx(self):
+        entrada = Mock()
+        entrada.entry_attributes_as_dict = {
+            "sAMAccountName": ["C27826"], "userAccountControl": ["512"],
+        }
+        conexion = Mock()
+        conexion.open.return_value = conexion.bind.return_value = True
+        conexion.search.return_value = True
+        conexion.entries = [entrada]
+        with patch("comunicaciones.autenticacion.Tls") as tls, \
+                patch("comunicaciones.autenticacion.Server") as servidor, \
+                patch("comunicaciones.autenticacion.Connection", return_value=conexion):
+            _consultar_ad("C27826", "clave")
+        self.assertEqual(servidor.call_args.kwargs["port"], 389)
+        self.assertFalse(servidor.call_args.kwargs["use_ssl"])
+        tls.assert_not_called()
+        conexion.start_tls.assert_not_called()
+        conexion.bind.assert_called_once_with()
+
     @override_settings(DEBUG=False, AD_MODE="ldap", AD_PORT=389)
-    def test_ldap_sin_cifrar_se_rechaza_en_produccion(self):
-        with patch("comunicaciones.autenticacion.Connection") as conexion:
-            with self.assertRaises(ServicioADNoDisponible):
-                _consultar_ad("C27826", "clave")
-        conexion.assert_not_called()
+    def test_alias_ldap_conserva_compatibilidad(self):
+        entrada = Mock()
+        entrada.entry_attributes_as_dict = {
+            "sAMAccountName": ["C27826"], "userAccountControl": ["512"],
+        }
+        conexion = Mock()
+        conexion.open.return_value = conexion.bind.return_value = True
+        conexion.search.return_value = True
+        conexion.entries = [entrada]
+        with patch("comunicaciones.autenticacion.Connection", return_value=conexion), \
+                patch("comunicaciones.autenticacion.Server"):
+            _consultar_ad("C27826", "clave")
+        conexion.bind.assert_called_once_with()
 
     @override_settings(AD_MODE="starttls", AD_PORT=389)
     def test_starttls_ocurre_antes_del_bind(self):
