@@ -68,7 +68,7 @@ y desde las otras laptops se entra a `http://<IP de tu laptop>:8000`. Puede que 
 
 ## Inicio de sesión y usuarios
 
-En producción los colaboradores ingresan con su código corporativo (`C27826` o `E12345`) y su contraseña de Windows. El portal hace un bind NTLM directamente contra Active Directory mediante LDAPS o StartTLS. La contraseña vive únicamente durante esa petición: no se guarda en la base de datos, sesión o logs, no se copia como contraseña local y no vuelve al navegador.
+En producción los colaboradores ingresan con su código corporativo (`C27826` o `E12345`) y su contraseña de Windows. El portal hace un bind NTLM directamente contra Active Directory. Actualmente usa LDAP 389 en modo `plano`, igual que 4DX, y mantiene disponibles LDAPS o StartTLS para cuando TI renueve los certificados. La contraseña vive únicamente durante esa petición: no se guarda en la base de datos, sesión o logs, no se copia como contraseña local y no vuelve al navegador.
 
 La tabla local sigue siendo `auth.User`, enlazada uno a uno con `Destinatario`. Conserva nombre, código, correo, cargo, área, estado y rol para las autorizaciones y la trazabilidad. Al iniciar correctamente, el perfil se sincroniza desde AD y la contraseña local queda inutilizable. El rol `AD_DEFAULT_ROLE` (por defecto `Consulta`) utiliza un grupo estándar de Django y no concede acceso administrativo.
 
@@ -139,7 +139,7 @@ Set-Item -Path Env:AD_RATE_LIMIT_WINDOW_SECONDS -Value "300"
 
 Cuando TI renueve los certificados, cambie a `AD_MODE=ldaps`, `AD_PORT=636` o a `AD_MODE=starttls`, `AD_PORT=389`. `AD_CA_CERT_FILE` puede quedar vacío si Python confía en la CA; de lo contrario indique la ruta absoluta al certificado CA en PEM. Nunca desactive la validación TLS para esos dos modos.
 
-La pantalla AD debe exponerse exclusivamente por HTTPS: LDAPS protege la conexión entre el portal y AD, no el tramo entre el navegador y Waitress. Publique Waitress detrás de IIS con un certificado válido, configure `PORTAL_PUBLIC_URL=https://...` y haga que IIS sobrescriba `X-Forwarded-Proto: https`. El script de publicación bloquea AD si la URL no es HTTPS o las cookies seguras están desactivadas. La prueba `probar_ad` por consola sí puede ejecutarse antes de terminar IIS porque no pasa por el navegador.
+La publicación recomendada termina HTTPS en un proxy corporativo: LDAP protege o valida el tramo entre el portal y AD, pero no el tramo entre el navegador y Waitress. Para una excepción temporal en la red interna, el publicador permite HTTP únicamente con `-AllowInternalHttp` y muestra una advertencia explícita. No se debe exponer esa URL a Internet. La prueba `probar_ad` por consola puede ejecutarse antes de configurar el proxy porque no pasa por el navegador.
 
 Instale la dependencia y pruebe una cuenta real; la contraseña se solicita oculta:
 
@@ -211,13 +211,88 @@ CORREO_REMITENTE_EMAIL=portal-comunicaciones-gfac@claro.com.pe
 PORTAL_PUBLIC_URL=https://portal-gfac.claro.pe
 ```
 
-Confirme con Infraestructura el remitente y la huella SHA256. No habilite `CORREO_ENABLED=True` hasta terminar una prueba controlada. El script de publicación se detiene si el correo está habilitado y falta el secreto o `known_hosts`:
+Confirme con Infraestructura el remitente y la huella SHA256. No habilite `CORREO_ENABLED=True` hasta terminar una prueba controlada. El script de publicación se detiene si el correo está habilitado y falta el secreto o `known_hosts`.
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\publicar_portal_windows.ps1" -Port 8000
+## Publicación permanente en Windows (puerto 8007)
+
+El despliegue utiliza el WSGI real `portal_gfac.wsgi:application`, Waitress con 8 hilos y la tarea programada exclusiva `PortalComunicacionesGFAC-Inicio`. No utiliza `runserver` ni comparte carpetas, tareas o logs con otros portales.
+
+Las rutas de ejecución son:
+
+```text
+C:\ProgramData\PortalComunicacionesGFAC\staticfiles
+C:\ProgramData\PortalComunicacionesGFAC\logs
+C:\ProgramData\PortalComunicacionesGFAC\config
+C:\ProgramData\PortalComunicacionesGFAC\secrets
 ```
 
-Waitress publica también el CSS, JavaScript y las imágenes mediante WhiteNoise. Si el portal aparece sin estilos después de actualizarlo, vuelva a ejecutar `\.venv\Scripts\pip.exe install -r requirements.txt`, reinicie el proceso y fuerce la recarga del navegador con `Ctrl+F5`.
+Antes de la primera publicación, abra PowerShell **como administrador**, ubíquese en el proyecto y confirme que 8007 está libre:
+
+```powershell
+Get-NetTCPConnection -LocalPort 8007 -State Listen -ErrorAction SilentlyContinue
+```
+
+Si no devuelve filas, publique usando la cuenta real que ejecutará la tarea. El script solicitará su contraseña de Windows de forma oculta y la entregará directamente al Programador de tareas:
+
+```powershell
+$ServiceAccount = whoami
+$PublicUrl = "http://LIMDOCFACTV02:8007"
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass `
+  -File ".\scripts\publicar_portal_windows.ps1" `
+  -ServiceAccount $ServiceAccount `
+  -PublicUrl $PublicUrl `
+  -Port 8007 `
+  -AllowInternalHttp
+```
+
+El publicador valida `.venv`, dependencias, SQLite, `manage.py check`, `check --deploy`, migraciones pendientes, permisos, `collectstatic`, correo, AD y disponibilidad del puerto antes de registrar la tarea. También crea una regla de Firewall de dominio limitada a `LocalSubnet`; use `-SkipFirewallRule` solo si Infraestructura administra esa regla por otro medio.
+
+Para HTTPS detrás de un proxy corporativo existente, use una URL `https://` y sustituya `-AllowInternalHttp` por `-BehindHttpsProxy`. El script no crea certificados ni simula HTTPS.
+
+### Administración
+
+Los únicos comandos admitidos son:
+
+```powershell
+.\scripts\portal.cmd start
+.\scripts\portal.cmd stop
+.\scripts\portal.cmd restart
+.\scripts\portal.cmd status
+.\scripts\portal.cmd logs
+```
+
+`status` muestra nombre y estado de la tarea, último inicio, último resultado, puerto 8007, estado del puerto, PID y ruta de logs. `stop` detiene la tarea y no se vuelve a levantar hasta recibir `start`. La tarea ignora ejecuciones simultáneas y, si Waitress cae inesperadamente, espera un minuto antes de reiniciarlo.
+
+Cada ejecución genera un log distinto en `C:\ProgramData\PortalComunicacionesGFAC\logs`. Se conservan como máximo 50 archivos y se eliminan los que superen 30 días. `portal.cmd logs` muestra las últimas 150 líneas del más reciente.
+
+### Actualización segura
+
+```powershell
+.\scripts\portal.cmd stop
+git pull
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass `
+  -File ".\scripts\publicar_portal_windows.ps1" `
+  -ServiceAccount (whoami) `
+  -PublicUrl "http://LIMDOCFACTV02:8007" `
+  -Port 8007 `
+  -AllowInternalHttp
+```
+
+Volver a ejecutar el publicador actualiza la tarea existente sin duplicarla. Si informa migraciones pendientes, ejecute primero `.\.venv\Scripts\python.exe manage.py migrate` y repita la publicación.
+
+### Solución de problemas
+
+- **Permisos:** ejecute el publicador como administrador con la misma cuenta de servicio. El script corrige exclusivamente los permisos del proyecto y de `C:\ProgramData\PortalComunicacionesGFAC`.
+- **Puerto ocupado:** ejecute `Get-NetTCPConnection -LocalPort 8007 -State Listen` y revise `OwningProcess`. El script nunca detiene procesos de otros portales.
+- **Tarea en `Ready`:** consulte `.\scripts\portal.cmd logs` y el campo `Ultimo resultado` de `.\scripts\portal.cmd status`. Una tarea detenida manualmente permanece en `Ready` hasta `start`.
+- **Proceso caído:** revise el log más reciente. Task Scheduler reintenta después de un minuto, evitando ciclos agresivos.
+- **Archivos sin estilos:** vuelva a ejecutar el publicador; este corre `collectstatic` en la carpeta exclusiva de ProgramData. Luego use `Ctrl+F5`.
+- **HTTP interno:** funciona únicamente dentro de la red autorizada, pero no cifra las credenciales entre navegador y servidor. Solicite un proxy HTTPS corporativo para el uso definitivo.
+
+La URL interna resultante es `http://LIMDOCFACTV02:8007`.
 
 La trazabilidad usa el envío ya existente y registra `CORREO_INICIADO`, `CORREO_ACEPTADO`, `CORREO_FALLIDO` o `CORREO_INCIERTO`. Un resultado incierto no se reenvía automáticamente y un fallo no elimina la comunicación creada.
 
