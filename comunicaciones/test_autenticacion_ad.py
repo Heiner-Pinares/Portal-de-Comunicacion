@@ -35,6 +35,7 @@ AJUSTES_AD = {
     "AD_RATE_LIMIT_WINDOW_SECONDS": 300,
     "PORTAL_ACCESO": "login",
     "PORTAL_ACCESO_LIBRE": False,
+    "PORTAL_ADMIN_CODIGOS": [],
     "AUTHENTICATION_BACKENDS": [
         "comunicaciones.autenticacion.ActiveDirectoryBackend",
         "comunicaciones.autenticacion.SuperuserModelBackend",
@@ -92,6 +93,28 @@ class AutenticacionADTests(TestCase):
         self.assertEqual(persona.usuario, user)
         self.assertEqual(persona.area.nombre, "Control y Mejoras")
         self.assertFalse(user.has_usable_password())
+
+    @override_settings(PORTAL_ADMIN_CODIGOS=["C27826"])
+    def test_codigo_administrador_recibe_permisos_sin_password_local(self):
+        with patch("comunicaciones.autenticacion._consultar_ad", return_value=self.perfil()):
+            user = authenticate(username="C27826", password="clave-de-windows")
+        self.assertIsNotNone(user)
+        self.assertTrue(user.is_staff)
+        self.assertTrue(user.is_superuser)
+        self.assertFalse(user.has_usable_password())
+
+        with patch("comunicaciones.autenticacion._consultar_ad", return_value=self.perfil()):
+            segundo_login = authenticate(username="C27826", password="otra-validacion-ad")
+        self.assertEqual(segundo_login.pk, user.pk)
+
+    @override_settings(PORTAL_ADMIN_CODIGOS=["C27826"])
+    def test_sesion_ad_revoca_admin_al_quitar_codigo(self):
+        with patch("comunicaciones.autenticacion._consultar_ad", return_value=self.perfil()):
+            user = authenticate(username="C27826", password="clave-de-windows")
+        with override_settings(PORTAL_ADMIN_CODIGOS=[]):
+            recuperado = ActiveDirectoryBackend().get_user(user.pk)
+        self.assertFalse(recuperado.is_staff)
+        self.assertFalse(recuperado.is_superuser)
 
     def test_codigo_invalido_no_contacta_el_directorio(self):
         request = RequestFactory().post("/ingresar/", REMOTE_ADDR="10.0.0.8")

@@ -107,6 +107,7 @@ AD_DEFAULT_ROLE=Consulta
 AD_SYNC_PROFILE=true
 AD_RATE_LIMIT_ATTEMPTS=5
 AD_RATE_LIMIT_WINDOW_SECONDS=300
+PORTAL_ADMIN_CODIGOS=C27826
 ```
 
 Para una prueba en la ventana actual de PowerShell:
@@ -133,7 +134,10 @@ Set-Item -Path Env:AD_DEFAULT_ROLE -Value "Consulta"
 Set-Item -Path Env:AD_SYNC_PROFILE -Value "true"
 Set-Item -Path Env:AD_RATE_LIMIT_ATTEMPTS -Value "5"
 Set-Item -Path Env:AD_RATE_LIMIT_WINDOW_SECONDS -Value "300"
+Set-Item -Path Env:PORTAL_ADMIN_CODIGOS -Value "C27826"
 ```
+
+Los códigos de `PORTAL_ADMIN_CODIGOS` administran usuarios, matriz y Django después de autenticarse correctamente contra AD. Conservan una contraseña local inutilizable; retirar un código de la variable revoca sus permisos en la siguiente petición.
 
 `AD_MODE=plano` replica el mecanismo actualmente usado por 4DX: bind NTLM contra `claro.pe` por el puerto 389. El script permite publicarlo y muestra una advertencia porque ese tramo no usa TLS. También se aceptan `plain` y `ldap` como alias para facilitar la compatibilidad.
 
@@ -246,7 +250,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -AllowInternalHttp
 ```
 
-El publicador valida `.venv`, dependencias, SQLite, `manage.py check`, `check --deploy`, migraciones pendientes, permisos, `collectstatic`, correo, AD y disponibilidad del puerto antes de registrar la tarea. También crea una regla de Firewall de dominio limitada a `LocalSubnet`; use `-SkipFirewallRule` solo si Infraestructura administra esa regla por otro medio.
+El publicador valida `.venv`, dependencias, SQLite, `manage.py check`, `check --deploy`, migraciones pendientes, permisos, `collectstatic`, correo, AD y disponibilidad del puerto antes de registrar la tarea. Autoriza en `ALLOWED_HOSTS` el hostname, el host de `PublicUrl` y las IPv4 activas del servidor, por lo que se puede acceder mediante `LIMDOCFACTV02` o `172.19.194.219`. También crea una regla de Firewall de dominio limitada a `LocalSubnet`; use `-SkipFirewallRule` solo si Infraestructura administra esa regla por otro medio.
 
 Para HTTPS detrás de un proxy corporativo existente, use una URL `https://` y sustituya `-AllowInternalHttp` por `-BehindHttpsProxy`. El script no crea certificados ni simula HTTPS.
 

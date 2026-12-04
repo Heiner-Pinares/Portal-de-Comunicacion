@@ -116,7 +116,12 @@ def crear_o_actualizar_usuario(persona):
     user.last_name = " ".join(p for p in (apellido1, apellido2) if p)[:150]
     user.email = persona.correo or ""
     user.is_active = persona.activo
-    user.is_superuser = user.is_staff = False  # las personas siempre son Usuario
+    es_admin_ad = bool(
+        settings.AD_ENABLED
+        and persona.codigo
+        and persona.codigo.upper() in settings.PORTAL_ADMIN_CODIGOS
+    )
+    user.is_superuser = user.is_staff = es_admin_ad
     user.save()
     if persona.usuario_id != user.pk:
         persona.usuario = user

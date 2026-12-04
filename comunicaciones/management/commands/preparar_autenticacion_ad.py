@@ -30,7 +30,8 @@ class Command(BaseCommand):
             user = persona.usuario
             user.username = persona.codigo.upper()
             user.is_active = persona.activo
-            user.is_staff = user.is_superuser = False
+            es_admin_ad = user.username in settings.PORTAL_ADMIN_CODIGOS
+            user.is_staff = user.is_superuser = es_admin_ad
             if user.has_usable_password():
                 user.set_unusable_password()
             user.save()
@@ -39,5 +40,5 @@ class Command(BaseCommand):
             actualizadas += 1
         self.stdout.write(self.style.SUCCESS(
             f"Autenticación AD preparada: {actualizadas} cuentas sin contraseña local; "
-            "los superusuarios de contingencia no fueron modificados."
+            "los códigos administradores recibieron sus permisos y los superusuarios de contingencia no fueron modificados."
         ))

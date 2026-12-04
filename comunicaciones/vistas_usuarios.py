@@ -141,7 +141,10 @@ def _guardar(form, persona, user):
     user.first_name, user.last_name = nombre[:150], " ".join(p for p in (ap1, ap2) if p)[:150]
     user.email = persona.correo
     user.is_active = persona.activo
-    user.is_superuser = user.is_staff = False  # el Superusuario es un perfil aparte
+    es_admin_ad = bool(
+        settings.AD_ENABLED and d["codigo"] in settings.PORTAL_ADMIN_CODIGOS
+    )
+    user.is_superuser = user.is_staff = es_admin_ad
     if settings.AD_ENABLED:
         if user.has_usable_password():
             user.set_unusable_password()

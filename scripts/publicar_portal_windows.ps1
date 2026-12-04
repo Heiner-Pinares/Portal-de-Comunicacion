@@ -128,7 +128,22 @@ if (-not $Https -and $Uri.Port -ne $Port) {
 }
 
 $Origin = "{0}://{1}" -f $Uri.Scheme, $Uri.Authority
-$AllowedHosts = @($Uri.Host, "127.0.0.1", "localhost") | Select-Object -Unique
+$LocalIPv4 = @(
+    Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -ne "127.0.0.1" -and $_.IPAddress -notlike "169.254.*" } |
+        Select-Object -ExpandProperty IPAddress
+)
+$AllowedHosts = @(
+    $Uri.Host,
+    $env:COMPUTERNAME,
+    [Net.Dns]::GetHostName(),
+    $LocalIPv4,
+    "127.0.0.1",
+    "localhost"
+) | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique
+$TrustedOrigins = @(
+    $AllowedHosts | ForEach-Object { "{0}://{1}:{2}" -f $Uri.Scheme, $_, $Uri.Port }
+)
 $SecretKey = ($env:DJANGO_SECRET_KEY + "").Trim()
 $ExistingSecretIsValid = (Test-Path -LiteralPath $SecretKeyPath -PathType Leaf) -and ((Get-Item -LiteralPath $SecretKeyPath).Length -gt 0)
 if ([string]::IsNullOrWhiteSpace($SecretKey) -and -not $ExistingSecretIsValid) {
@@ -221,7 +236,7 @@ foreach ($Name in $NamesToPreserve) {
 }
 $Config["DJANGO_DEBUG"] = "0"
 $Config["DJANGO_ALLOWED_HOSTS"] = ($AllowedHosts -join ",")
-$Config["DJANGO_CSRF_TRUSTED_ORIGINS"] = $Origin
+$Config["DJANGO_CSRF_TRUSTED_ORIGINS"] = ($TrustedOrigins -join ",")
 $Config["DJANGO_SECRET_KEY_FILE"] = $SecretKeyPath
 $Config["DJANGO_STATIC_ROOT"] = $StaticRoot
 $Config["PORTAL_PUBLIC_URL"] = $Origin

@@ -255,7 +255,8 @@ def _sincronizar_usuario(perfil):
         raise CredencialesADInvalidas()
     if user is None and correo_final:
         user = User.objects.filter(email__iexact=correo_final, is_superuser=False).first()
-    if user is not None and user.is_superuser:
+    es_admin_ad = codigo in settings.PORTAL_ADMIN_CODIGOS
+    if user is not None and user.is_superuser and not es_admin_ad:
         raise CredencialesADInvalidas()
     if user is not None:
         persona_del_usuario = getattr(user, "destinatario", None)
@@ -270,7 +271,7 @@ def _sincronizar_usuario(perfil):
     user.last_name = " ".join(p for p in (apellido1, apellido2) if p)[:150]
     user.email = correo_final
     user.is_active = True
-    user.is_staff = user.is_superuser = False
+    user.is_staff = user.is_superuser = es_admin_ad
     if user.has_usable_password():
         user.set_unusable_password()
     user.save()
@@ -319,7 +320,16 @@ class ActiveDirectoryBackend(BaseBackend):
         return user
 
     def get_user(self, user_id):
-        return get_user_model().objects.filter(pk=user_id).first()
+        user = get_user_model().objects.filter(pk=user_id).first()
+        if user is None:
+            return None
+        codigo = str(user.username or "").strip().upper()
+        if re.fullmatch(settings.AD_USERNAME_REGEX, codigo):
+            es_admin_ad = codigo in settings.PORTAL_ADMIN_CODIGOS
+            if user.is_staff != es_admin_ad or user.is_superuser != es_admin_ad:
+                user.is_staff = user.is_superuser = es_admin_ad
+                user.save(update_fields=["is_staff", "is_superuser"])
+        return user
 
 
 class SuperuserModelBackend(ModelBackend):

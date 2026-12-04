@@ -130,8 +130,9 @@ PORTAL_VARIABLE_CUENTA = os.environ.get("PORTAL_VARIABLE_CUENTA", "REMOTE_USER")
 # ---- Identificación por IP fija de cada laptop ----
 # Si el portal queda detrás de un proxy o balanceador, la IP real llega en X-Forwarded-For: activar con 1.
 PORTAL_IP_DESDE_PROXY = os.environ.get("PORTAL_IP_DESDE_PROXY", "0") == "1"
-# Solo para el modo «libre»: códigos de colaborador que administran desde la IP registrada en su ficha.
-# Con inicio de sesión (modo por defecto) administra únicamente el perfil aparte de Superusuario.
+# Códigos corporativos autorizados para administrar. Con AD reciben is_staff e
+# is_superuser después de validar siempre su contraseña de Windows; nunca se les
+# crea una contraseña local.
 PORTAL_ADMIN_CODIGOS = [c.strip().upper() for c in os.environ.get("PORTAL_ADMIN_CODIGOS", "").split(",") if c.strip()]
 # Desde la misma máquina donde corre el portal siempre se puede administrar (para la primera configuración).
 PORTAL_IPS_LOCALES = ["127.0.0.1", "::1"]
