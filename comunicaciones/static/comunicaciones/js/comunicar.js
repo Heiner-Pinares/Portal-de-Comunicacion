@@ -22,6 +22,12 @@
   var ultimoTextoAuto = null;
   var filasDestinatario = $$('.destinatario-fila', form);
   var buscarDestinatario = $('#buscar-destinatario');
+  var listaDestinatarios = $('#lista-destinatarios');
+  var panelAdicionales = $('#destinatarios-adicionales');
+  var contenidoAdicionales = $('#contenido-destinatarios-adicionales');
+  var listaAdicionales = $('#lista-destinatarios-adicionales');
+  var vacioAdicionales = $('#destinatarios-adicionales-vacio');
+  var alternarAdicionales = $('#alternar-destinatarios');
 
   function tipoId() { var r = $('input[name="tipo"]:checked', form); return r ? r.value : null; }
   function tipo() { var id = tipoId(); return id ? MATRIZ[id] : null; }
@@ -47,38 +53,74 @@
 
   function filtrarDestinatarios() {
     var termino = (buscarDestinatario ? buscarDestinatario.value : '').trim().toLowerCase();
+    var visibles = 0;
     filasDestinatario.forEach(function (fila) {
-      var coincide = !termino || fila.dataset.busqueda.indexOf(termino) !== -1;
-      fila.hidden = fila.dataset.audienciaVisible !== '1' || !coincide;
+      if (fila.dataset.principal === '1') {
+        fila.hidden = false;
+        return;
+      }
+      var seleccionada = rolDe(fila) !== 'OMITIR';
+      var coincide = Boolean(termino) && fila.dataset.busqueda.indexOf(termino) !== -1;
+      fila.hidden = !seleccionada && !coincide;
+      if (!fila.hidden) visibles += 1;
     });
+    if (vacioAdicionales) {
+      vacioAdicionales.hidden = visibles > 0;
+      vacioAdicionales.textContent = termino
+        ? 'No se encontraron otros colaboradores con esa búsqueda.'
+        : 'Busca a una persona para agregarla como «Para» o «CC».';
+    }
   }
 
   function resumirDestinatarios() {
-    var para = 0; var cc = 0;
+    var para = 0; var cc = 0; var principales = 0; var adicionales = 0;
     filasDestinatario.forEach(function (fila) {
-      if (fila.dataset.audienciaVisible !== '1') return;
+      if (fila.dataset.principal === '1' && fila.dataset.correo === '1') principales += 1;
       if (rolDe(fila) === 'PARA') para += 1;
       if (rolDe(fila) === 'CC') cc += 1;
+      if (fila.dataset.principal !== '1' && rolDe(fila) !== 'OMITIR') adicionales += 1;
     });
     var resumen = $('#resumen-destinatarios');
-    if (resumen) resumen.textContent = para + ' directo' + (para === 1 ? '' : 's') + ' · ' + cc + ' en copia';
+    if (resumen) {
+      var predefinidos = audiencia() === 'JEFATURAS'
+        ? principales + ' jefatura' + (principales === 1 ? ' predefinida' : 's predefinidas')
+        : principales + ' colaborador' + (principales === 1 ? ' predefinido' : 'es predefinidos');
+      resumen.textContent = predefinidos
+        + (adicionales ? ' · ' + adicionales + ' adicional' + (adicionales === 1 ? '' : 'es') : '')
+        + ' · ' + para + ' directo' + (para === 1 ? '' : 's') + ' · ' + cc + ' en copia';
+    }
     $('#destinatarios-correo').classList.toggle('destinatarios-correo--inactivo', !correoMarcado());
   }
 
-  function aplicarAudienciaDestinatarios(guardar) {
+  function reubicarDestinatarios() {
+    var hayAdicionales = false;
+    filasDestinatario.forEach(function (fila) {
+      var principal = audiencia() === 'GERENCIA' || fila.dataset.jefatura === '1';
+      fila.dataset.principal = principal ? '1' : '0';
+      fila.classList.toggle('destinatario-fila--adicional', !principal);
+      if (principal) listaDestinatarios.appendChild(fila);
+      else {
+        listaAdicionales.appendChild(fila);
+        hayAdicionales = true;
+      }
+    });
+    panelAdicionales.hidden = !hayAdicionales;
+    filtrarDestinatarios();
+  }
+
+  function aplicarAudienciaDestinatarios(reiniciarOpcionales) {
     var soloJefaturas = audiencia() === 'JEFATURAS';
     filasDestinatario.forEach(function (fila) {
-      var permitida = !soloJefaturas || fila.dataset.jefatura === '1';
-      fila.dataset.audienciaVisible = permitida ? '1' : '0';
-      if (!permitida) {
-        if (guardar && rolDe(fila) !== 'OMITIR') fila.dataset.rolAnterior = rolDe(fila);
+      var principal = !soloJefaturas || fila.dataset.jefatura === '1';
+      if (!principal && reiniciarOpcionales) {
+        if (rolDe(fila) !== 'OMITIR') fila.dataset.rolAnterior = rolDe(fila);
         marcarRol(fila, 'OMITIR');
-      } else if (guardar && fila.dataset.rolAnterior) {
+      } else if (principal && reiniciarOpcionales && fila.dataset.rolAnterior) {
         marcarRol(fila, fila.dataset.rolAnterior);
         delete fila.dataset.rolAnterior;
       }
     });
-    filtrarDestinatarios();
+    reubicarDestinatarios();
     resumirDestinatarios();
   }
 
@@ -229,9 +271,22 @@
     });
   });
   filasDestinatario.forEach(function (fila) {
-    $$('input[type="radio"]', fila).forEach(function (r) { r.addEventListener('change', resumirDestinatarios); });
+    $$('input[type="radio"]', fila).forEach(function (r) {
+      r.addEventListener('change', function () {
+        filtrarDestinatarios();
+        resumirDestinatarios();
+      });
+    });
   });
   if (buscarDestinatario) buscarDestinatario.addEventListener('input', filtrarDestinatarios);
+  if (alternarAdicionales) {
+    alternarAdicionales.addEventListener('click', function () {
+      var abierto = alternarAdicionales.getAttribute('aria-expanded') === 'true';
+      alternarAdicionales.setAttribute('aria-expanded', abierto ? 'false' : 'true');
+      contenidoAdicionales.hidden = abierto;
+      if (!abierto && buscarDestinatario) buscarDestinatario.focus();
+    });
+  }
   ['titulo', 'mensaje'].forEach(function (n) { form.elements[n].addEventListener('input', refrescarWa); });
 
   // Al volver del servidor con errores se respeta lo que ya estaba marcado.

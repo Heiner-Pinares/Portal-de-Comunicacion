@@ -143,7 +143,14 @@ class CorreoCorporativoTests(TestCase):
         self.assertEqual(mensaje["To"], "directa@claro.com.pe")
         self.assertEqual(mensaje["Cc"], "copia@claro.com.pe")
 
-    def test_formulario_impide_enviar_a_no_jefatura_fuera_de_audiencia(self):
+    def test_audiencia_muestra_primero_toda_la_gerencia(self):
+        form = NuevaComunicacionForm()
+        self.assertEqual(
+            list(form.fields["audiencia"].choices),
+            [(Audiencia.GERENCIA, "Toda la gerencia"), (Audiencia.JEFATURAS, "Solo jefaturas")],
+        )
+
+    def test_jefaturas_permite_agregar_no_jefatura_como_destinatario_adicional(self):
         datos = {
             "tipo": self.tipo.pk, "audiencia": Audiencia.JEFATURAS, "area": self.area.pk,
             "lanzado_por_nombre": "Equipo", "titulo": "Aviso", "mensaje": "Mensaje",
@@ -151,9 +158,9 @@ class CorreoCorporativoTests(TestCase):
             f"destino_{self.copia.pk}": "CC",
         }
         form = NuevaComunicacionForm(datos)
-        self.assertFalse(form.is_valid())
-        self.assertIn(f"destino_{self.directa.pk}", form.errors)
-        self.assertIn("__all__", form.errors)  # no quedó ningún destinatario directo permitido
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual([p.pk for p in form.cleaned_data["destinatarios_para"]], [self.directa.pk])
+        self.assertEqual([p.pk for p in form.cleaned_data["destinatarios_cc"]], [self.copia.pk])
 
     def test_known_hosts_inexistente_bloquea_el_envio(self):
         self.known_hosts.unlink()

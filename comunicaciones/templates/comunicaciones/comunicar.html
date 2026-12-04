@@ -38,29 +38,29 @@
       <span class="paso__nota">Sugerido según «¿A quién comunica?» de la matriz</span>
     </div>
     <div class="opciones-2">
-      <label class="opcion" data-audiencia="JEFATURAS">
-        <input type="radio" name="audiencia" value="JEFATURAS" {% if audiencia_elegida == 'JEFATURAS' %}checked{% endif %}>
-        <span class="opcion__titulo"><span class="opcion__radio"></span>Solo jefaturas<span class="opcion__sugerida">Sugerido</span></span>
-        <small>Gerente de Facturación a Clientes y jefes de Facturación, Soporte Post Facturación y Control y Mejoras. Solo ellos lo ven en el portal.</small>
-      </label>
       <label class="opcion" data-audiencia="GERENCIA">
         <input type="radio" name="audiencia" value="GERENCIA" {% if audiencia_elegida == 'GERENCIA' or not audiencia_elegida %}checked{% endif %}>
         <span class="opcion__titulo"><span class="opcion__radio"></span>Toda la gerencia<span class="opcion__sugerida">Sugerido</span></span>
         <small>Todos los colaboradores de la Gerencia de Facturación a Clientes.</small>
+      </label>
+      <label class="opcion" data-audiencia="JEFATURAS">
+        <input type="radio" name="audiencia" value="JEFATURAS" {% if audiencia_elegida == 'JEFATURAS' %}checked{% endif %}>
+        <span class="opcion__titulo"><span class="opcion__radio"></span>Solo jefaturas<span class="opcion__sugerida">Sugerido</span></span>
+        <small>Gerente de Facturación a Clientes y jefes de Facturación, Soporte Post Facturación y Control y Mejoras. Solo ellos lo ven en el portal.</small>
       </label>
     </div>
     <div class="destinatarios-correo" id="destinatarios-correo">
       <div class="destinatarios-correo__cab">
         <div>
           <strong>Destinatarios del correo</strong>
-          <p>Elige si cada persona recibirá el mensaje directamente, en copia o no lo recibirá. Los correos se toman de la base de datos.</p>
+          <p>La audiencia define quién ve la comunicación en el portal. Aquí puedes elegir quién la recibe directamente o en copia por correo.</p>
         </div>
-        <input type="search" id="buscar-destinatario" placeholder="Buscar persona, área o correo" aria-label="Buscar destinatario">
       </div>
       <div class="destinatarios-correo__resumen" id="resumen-destinatarios" aria-live="polite"></div>
-      <div class="destinatarios-lista" id="lista-destinatarios">
+      <div class="destinatarios-lista destinatarios-lista--principales" id="lista-destinatarios">
         {% for fila in filas_destinatarios %}
         <div class="destinatario-fila" data-jefatura="{% if fila.persona.es_jefatura %}1{% else %}0{% endif %}"
+             data-correo="{% if fila.persona.correo %}1{% else %}0{% endif %}"
              data-busqueda="{{ fila.persona.nombre|lower }} {{ fila.persona.area.nombre|lower }} {{ fila.persona.correo|default:''|lower }}">
           <div class="destinatario-fila__persona">
             <strong>{{ fila.persona.nombre }}</strong>
@@ -74,7 +74,19 @@
         <p class="destinatarios-vacio">No hay personas activas. Cárgalas desde Usuarios antes de enviar correos.</p>
         {% endfor %}
       </div>
-      <p class="ayuda">Esta selección se aplica cuando el medio «Correo electrónico» está marcado. La audiencia también controla quién puede ver la comunicación en el portal.</p>
+      <div class="destinatarios-adicionales" id="destinatarios-adicionales" hidden>
+        <button class="destinatarios-adicionales__titulo" id="alternar-destinatarios" type="button" aria-expanded="true" aria-controls="contenido-destinatarios-adicionales">
+          <span><span class="destinatarios-adicionales__icono" aria-hidden="true">+</span> ¿Desea enviar a otros destinatarios?</span>
+          <span class="destinatarios-adicionales__flecha" aria-hidden="true">⌃</span>
+        </button>
+        <div class="destinatarios-adicionales__contenido" id="contenido-destinatarios-adicionales">
+          <input type="search" id="buscar-destinatario" placeholder="Buscar nombre, área o correo" aria-label="Buscar otro destinatario">
+          <div class="destinatarios-lista destinatarios-lista--adicionales" id="lista-destinatarios-adicionales"></div>
+          <p class="destinatarios-adicionales__vacio" id="destinatarios-adicionales-vacio">Busca a una persona para agregarla como «Para» o «CC».</p>
+          <p class="destinatarios-adicionales__ayuda">Los destinatarios adicionales son opcionales. Puedes agregarlos o quitarlos si es necesario.</p>
+        </div>
+      </div>
+      <p class="ayuda">Esta selección se usa cuando el medio «Correo electrónico» está marcado. Los destinatarios adicionales no cambian la audiencia del portal.</p>
     </div>
   </section>
 

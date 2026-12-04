@@ -47,7 +47,10 @@ class NuevaComunicacionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["tipo"].queryset = tipos_del_portal()
-        self.fields["audiencia"].choices = [(Audiencia.JEFATURAS, "Solo jefaturas"), (Audiencia.GERENCIA, "Toda la gerencia")]
+        self.fields["audiencia"].choices = [
+            (Audiencia.GERENCIA, "Toda la gerencia"),
+            (Audiencia.JEFATURAS, "Solo jefaturas"),
+        ]
         self.fields["area"].queryset = Area.objects.all()
         self.fields["area"].empty_label = "Elige el área"
         audiencia = (self.data.get("audiencia") if self.is_bound else self.initial.get("audiencia")) or Audiencia.GERENCIA
@@ -108,14 +111,11 @@ class NuevaComunicacionForm(forms.ModelForm):
         para, copia = [], []
         if usa_correo:
             for persona in self.personas_destino:
-                permitida = audiencia == Audiencia.GERENCIA or persona.es_jefatura
                 campo = f"destino_{persona.pk}"
                 rol = datos.get(campo, DESTINO_OMITIR)
                 if not seleccion_explicita:
+                    permitida = audiencia == Audiencia.GERENCIA or persona.es_jefatura
                     rol = DESTINO_PARA if permitida and persona.correo else DESTINO_OMITIR
-                if rol in (DESTINO_PARA, DESTINO_CC) and not permitida:
-                    self.add_error(campo, "Esta persona no pertenece a la audiencia seleccionada.")
-                    continue
                 if rol in (DESTINO_PARA, DESTINO_CC) and not persona.correo:
                     self.add_error(campo, "Esta persona no tiene correo registrado.")
                     continue
