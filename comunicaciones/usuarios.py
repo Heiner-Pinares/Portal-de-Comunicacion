@@ -1,14 +1,15 @@
 """
 Cuentas de acceso al portal a partir de la lista de personas.
 
-    Usuario     nombre.apellido  (primer nombre y primer apellido, sin tildes): alessandra.lopez
-    Contraseña  código de colaborador en mayúscula: C28134
+    Con AD      código corporativo y contraseña de Windows; la contraseña no se guarda
+    Sin AD      nombre.apellido y contraseña local (solo para desarrollo)
     Rol         Usuario para todas las personas. El Superusuario es un perfil aparte, sin persona
                 (python manage.py crear_superusuario)
 """
 import re
 import unicodedata
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils.crypto import get_random_string
 
@@ -90,17 +91,27 @@ def puesto_general(cargo):
 def crear_o_actualizar_usuario(persona):
     """
     Crea la cuenta de una persona si no tiene y mantiene sus datos al día.
-    La contraseña solo se fija al crear la cuenta (código C); después no se toca.
+    Con AD la contraseña local es inutilizable; sin AD solo se fija al crearla.
     """
     User = get_user_model()
     user = persona.usuario
     nombre, apellido1, apellido2 = partes_del_nombre(persona.nombre)
     if user is None:
-        user = User(username=usuario_sugerido(persona.nombre))
-        user.set_password((persona.codigo or "").upper() or get_random_string(16))
+        username = (persona.codigo or "").upper() if settings.AD_ENABLED else usuario_sugerido(persona.nombre)
+        user = User(username=username)
+        if settings.AD_ENABLED:
+            user.set_unusable_password()
+        else:
+            user.set_password((persona.codigo or "").upper() or get_random_string(16))
         creado = True
     else:
         creado = False
+        if settings.AD_ENABLED and persona.codigo:
+            codigo = persona.codigo.upper()
+            if not User.objects.filter(username__iexact=codigo).exclude(pk=user.pk).exists():
+                user.username = codigo
+            if user.has_usable_password():
+                user.set_unusable_password()
     user.first_name = nombre[:150]
     user.last_name = " ".join(p for p in (apellido1, apellido2) if p)[:150]
     user.email = persona.correo or ""

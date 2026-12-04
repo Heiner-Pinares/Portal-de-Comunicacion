@@ -131,7 +131,7 @@ class NuevaComunicacionForm(forms.ModelForm):
 
 
 class IngresoForm(AuthenticationForm):
-    """Usuario nombre.apellido (sin importar mayúsculas) y contraseña."""
+    """Ingreso local en desarrollo o con codigo corporativo cuando AD esta activo."""
 
     recordar = forms.BooleanField(required=False, label="Recordarme")
     error_messages = {
@@ -139,16 +139,36 @@ class IngresoForm(AuthenticationForm):
         "inactive": "Tu cuenta está inactiva. Pide al superusuario del portal que la active.",
     }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.error_messages = self.error_messages.copy()
+        if settings.AD_ENABLED:
+            self.fields["username"].label = "Código corporativo"
+            self.fields["username"].widget.attrs.update({
+                "placeholder": "C27826 o E12345",
+                "autocapitalize": "characters",
+                "autocomplete": "username",
+                "spellcheck": "false",
+            })
+            self.fields["password"].label = "Contraseña de Windows"
+            self.fields["password"].widget.attrs["placeholder"] = "Ingresa tu contraseña de Windows"
+            self.error_messages["invalid_login"] = (
+                "Código o contraseña incorrectos. Verifica tus credenciales de Windows."
+            )
+            self.error_messages["inactive"] = self.error_messages["invalid_login"]
+
     def clean_username(self):
-        return (self.cleaned_data.get("username") or "").strip().lower()
+        username = (self.cleaned_data.get("username") or "").strip()
+        return username.upper() if settings.AD_ENABLED else username.lower()
 
     def clean(self):
         try:
             return super().clean()
         except forms.ValidationError:
             # Django no distingue «inactiva» de «contraseña incorrecta»; aquí sí, si la clave es la correcta
-            from django.contrib.auth import get_user_model
-            user = get_user_model().objects.filter(username__iexact=self.cleaned_data.get("username", "")).first()
-            if user and not user.is_active and user.check_password(self.cleaned_data.get("password") or ""):
-                raise forms.ValidationError(self.error_messages["inactive"], code="inactive")
+            if not settings.AD_ENABLED:
+                from django.contrib.auth import get_user_model
+                user = get_user_model().objects.filter(username__iexact=self.cleaned_data.get("username", "")).first()
+                if user and not user.is_active and user.check_password(self.cleaned_data.get("password") or ""):
+                    raise forms.ValidationError(self.error_messages["inactive"], code="inactive")
             raise

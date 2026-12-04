@@ -38,4 +38,7 @@ class Command(BaseCommand):
             f"{r['actualizados']} actualizadas, {r['desactivados']} desactivadas)."))
         self.stdout.write(f"Jefaturas ({len(r['jefaturas'])}): " + "; ".join(r["jefaturas"]))
         self.stdout.write("Administran el portal: " + ("; ".join(r["administradoras"]) or "nadie"))
-        self.stdout.write(f"Cuentas nuevas: {r['cuentas_nuevas']} (usuario nombre.apellido, contraseña su código C)")
+        if settings.AD_ENABLED:
+            self.stdout.write(f"Cuentas nuevas: {r['cuentas_nuevas']} (código corporativo; contraseña validada por AD)")
+        else:
+            self.stdout.write(f"Cuentas nuevas: {r['cuentas_nuevas']} (usuario nombre.apellido, contraseña su código C)")

@@ -48,7 +48,7 @@
             {% elif u.is_superuser %}<span class="texto-suave">Administra usuarios y la matriz</span>{% else %}<span class="texto-suave">Sin datos de persona</span>{% endif %}
           </td>
           <td>{{ p.jefe.nombre|default:"·" }}</td>
-          <td><span class="pill-rol {% if u.is_superuser %}pill-rol--super{% endif %}">{% if u.is_superuser %}Superusuario{% else %}Usuario{% endif %}</span></td>
+          <td><span class="pill-rol {% if u.is_superuser %}pill-rol--super{% endif %}">{% if u.is_superuser %}Superusuario{% elif ad_enabled %}{{ ad_default_role }}{% else %}Usuario{% endif %}</span></td>
           <td><span class="estado {% if u.is_active %}estado--ok{% else %}estado--inactivo{% endif %}">{% if u.is_active %}Activo{% else %}Inactivo{% endif %}</span></td>
           <td class="nowrap">{% if u.is_superuser %}<span class="texto-suave">Perfil aparte</span>{% else %}<a class="btn btn--suave btn--chico" href="{% url 'comunicaciones:usuario_editar' u.pk %}">Editar</a>{% endif %}</td>
         </tr>

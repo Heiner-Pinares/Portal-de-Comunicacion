@@ -68,27 +68,90 @@ y desde las otras laptops se entra a `http://<IP de tu laptop>:8000`. Puede que 
 
 ## Inicio de sesión y usuarios
 
-Cada persona del Excel de puestos recibe una cuenta al importarlo:
+En producción los colaboradores ingresan con su código corporativo (`C27826` o `E12345`) y su contraseña de Windows. El portal hace un bind NTLM directamente contra Active Directory mediante LDAPS o StartTLS. La contraseña vive únicamente durante esa petición: no se guarda en la base de datos, sesión o logs, no se copia como contraseña local y no vuelve al navegador.
 
-* **Usuario:** `nombre.apellido`, con el primer nombre y el primer apellido sin tildes (`alessandra.lopez`). Si dos personas coinciden, la segunda lleva la inicial de su segundo apellido (`carlos.farfanc`). No distingue mayúsculas.
-* **Contraseña:** su código C en mayúscula (`C28134`). Si alguien la olvida o se cambia, el Superusuario la restablece desde Usuarios.
-* **Rol:** todas las personas son Usuario. El **Superusuario** es un perfil aparte, que no corresponde a ninguna persona; es el único que ve la pestaña «Usuarios» y la opción de subir la matriz. Se crea una sola vez con:
+La tabla local sigue siendo `auth.User`, enlazada uno a uno con `Destinatario`. Conserva nombre, código, correo, cargo, área, estado y rol para las autorizaciones y la trazabilidad. Al iniciar correctamente, el perfil se sincroniza desde AD y la contraseña local queda inutilizable. El rol `AD_DEFAULT_ROLE` (por defecto `Consulta`) utiliza un grupo estándar de Django y no concede acceso administrativo.
+
+El **Superusuario** es un perfil local de contingencia, separado de las personas y el único que ve «Usuarios» y puede subir la matriz. Se crea con:
 
 ```bash
 python manage.py crear_superusuario
 ```
 
-El comando pide la contraseña dos veces (mínimo 8 caracteres) y crea el usuario `superusuario`. Si se vuelve a ejecutar, cambia su contraseña.
+El comando pide la contraseña dos veces (mínimo 8 caracteres) y crea `superusuario`. Cuando AD está habilitado, el backend local acepta únicamente cuentas superusuario; las contraseñas locales antiguas de colaboradores no autentican.
 
 En la barra superior aparece el primer nombre y el primer apellido de quien inició sesión, con su puesto (Practicante, Analista, Especialista, Coordinador, Jefe o Gerente) tomado de su posición.
 
-La pestaña **Usuarios** (solo Superusuario) lista nombre, correo y usuario, organización (posición, área, gerencia y dirección), jefatura, rol y estado, con búsqueda y filtro por rol. Desde ahí se crean, editan y eliminan usuarios, y se restablece la contraseña a su código C. Si la persona ya recibió comunicaciones, al eliminarla se desactiva para conservar la evidencia del histórico. La jefatura se asigna sola al importar (el jefe de su área; los jefes reportan al gerente) y se puede cambiar a mano.
+La pestaña **Usuarios** lista nombre, correo, código, organización, jefatura, rol y estado. Con AD habilitado no muestra ni restablece contraseñas: esas operaciones corresponden a TI. Si la persona ya recibió comunicaciones, al eliminarla se desactiva para conservar el histórico.
 
-Volver a importar el Excel actualiza los datos, pero no cambia usuarios, contraseñas ni jefaturas ya asignadas.
+### Configuración LDAP/NTLM
+
+Configure estas variables en la cuenta que ejecuta el portal:
+
+```dotenv
+PORTAL_ACCESO=login
+DJANGO_SECURE_COOKIES=true
+DJANGO_TRUST_X_FORWARDED_PROTO=true
+AD_ENABLED=true
+AD_HOST=claro.pe
+AD_NETBIOS_DOMAIN=CLARO
+AD_BASE_DN=dc=claro,dc=pe
+AD_MODE=ldaps
+AD_PORT=636
+AD_CA_CERT_FILE=
+AD_CONNECT_TIMEOUT=5
+AD_RECEIVE_TIMEOUT=10
+AD_USERNAME_REGEX=^[CE][0-9]{5}$
+AD_ALLOWED_EMAIL_DOMAINS=claro.com.pe
+AD_DEFAULT_ROLE=Consulta
+AD_SYNC_PROFILE=true
+AD_RATE_LIMIT_ATTEMPTS=5
+AD_RATE_LIMIT_WINDOW_SECONDS=300
+```
+
+Para una prueba en la ventana actual de PowerShell:
+
+```powershell
+$PortalHost = hostname
+Set-Item -Path Env:PORTAL_ACCESO -Value "login"
+Set-Item -Path Env:DJANGO_ALLOWED_HOSTS -Value ("localhost,127.0.0.1,{0}" -f $PortalHost)
+Set-Item -Path Env:PORTAL_PUBLIC_URL -Value ("https://{0}" -f $PortalHost)
+Set-Item -Path Env:DJANGO_SECURE_COOKIES -Value "true"
+Set-Item -Path Env:DJANGO_TRUST_X_FORWARDED_PROTO -Value "true"
+Set-Item -Path Env:AD_ENABLED -Value "true"
+Set-Item -Path Env:AD_HOST -Value "claro.pe"
+Set-Item -Path Env:AD_NETBIOS_DOMAIN -Value "CLARO"
+Set-Item -Path Env:AD_BASE_DN -Value "dc=claro,dc=pe"
+Set-Item -Path Env:AD_MODE -Value "ldaps"
+Set-Item -Path Env:AD_PORT -Value "636"
+Remove-Item -Path Env:AD_CA_CERT_FILE -ErrorAction SilentlyContinue
+Set-Item -Path Env:AD_CONNECT_TIMEOUT -Value "5"
+Set-Item -Path Env:AD_RECEIVE_TIMEOUT -Value "10"
+Set-Item -Path Env:AD_USERNAME_REGEX -Value '^[CE][0-9]{5}$'
+Set-Item -Path Env:AD_ALLOWED_EMAIL_DOMAINS -Value "claro.com.pe"
+Set-Item -Path Env:AD_DEFAULT_ROLE -Value "Consulta"
+Set-Item -Path Env:AD_SYNC_PROFILE -Value "true"
+Set-Item -Path Env:AD_RATE_LIMIT_ATTEMPTS -Value "5"
+Set-Item -Path Env:AD_RATE_LIMIT_WINDOW_SECONDS -Value "300"
+```
+
+`AD_CA_CERT_FILE` puede quedar vacío si Python confía en la CA que firmó el certificado de `claro.pe`; de lo contrario indique la ruta absoluta al certificado CA en PEM. En producción `publicar_portal_windows.ps1` rechaza LDAP sin cifrar.
+
+La pantalla AD debe exponerse exclusivamente por HTTPS: LDAPS protege la conexión entre el portal y AD, no el tramo entre el navegador y Waitress. Publique Waitress detrás de IIS con un certificado válido, configure `PORTAL_PUBLIC_URL=https://...` y haga que IIS sobrescriba `X-Forwarded-Proto: https`. El script de publicación bloquea AD si la URL no es HTTPS o las cookies seguras están desactivadas. La prueba `probar_ad` por consola sí puede ejecutarse antes de terminar IIS porque no pasa por el navegador.
+
+Instale la dependencia y pruebe una cuenta real; la contraseña se solicita oculta:
+
+```powershell
+.\.venv\Scripts\pip.exe install -r requirements.txt
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py probar_ad C27826
+```
+
+Al publicar con `AD_ENABLED=true`, el script ejecuta `preparar_autenticacion_ad`: cambia el nombre local de cada colaborador a su código, invalida sus contraseñas locales antiguas y conserva el superusuario de contingencia. No requiere migración de base de datos.
 
 ## Otros modos de acceso
 
-`PORTAL_ACCESO=login` es el modo por defecto. Con `PORTAL_ACCESO=libre` se entra sin usuario ni contraseña, como en la etapa de prueba. Con `PORTAL_ACCESO=windows` la cuenta de red llega sola desde un servidor IIS (sección siguiente).
+`PORTAL_ACCESO=login` es el modo requerido para LDAP/NTLM. Con `PORTAL_ACCESO=libre` se entra sin credenciales y con `PORTAL_ACCESO=windows` IIS entrega automáticamente la cuenta de red; estos modos no usan el formulario LDAP.
 
 ## Acceso sin usuario ni contraseña (modo libre)
 
@@ -208,7 +271,7 @@ Cada comunicación con el medio Landing deja su flyer en esa carpeta con el nomb
 
 ## Variables de entorno (producción)
 
-`PORTAL_ACCESO=login`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS`, `CORREO_ENABLED`, `CORREO_SSH_HOST`, `CORREO_SSH_USER`, `CORREO_SSH_PASSWORD_FILE`, `CORREO_SSH_KNOWN_HOSTS`, `CORREO_REMITENTE_EMAIL`, `PORTAL_PUBLIC_URL`, `SHAREPOINT_MODO=graph`, `SHAREPOINT_SITE_URL`.
+`PORTAL_ACCESO=login`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_SECURE_COOKIES`, `DJANGO_TRUST_X_FORWARDED_PROTO`, `AD_ENABLED`, `AD_HOST`, `AD_NETBIOS_DOMAIN`, `AD_BASE_DN`, `AD_MODE`, `AD_PORT`, `AD_CA_CERT_FILE`, `AD_CONNECT_TIMEOUT`, `AD_RECEIVE_TIMEOUT`, `AD_USERNAME_REGEX`, `AD_ALLOWED_EMAIL_DOMAINS`, `AD_DEFAULT_ROLE`, `AD_SYNC_PROFILE`, `AD_RATE_LIMIT_ATTEMPTS`, `AD_RATE_LIMIT_WINDOW_SECONDS`, `CORREO_ENABLED`, `CORREO_SSH_HOST`, `CORREO_SSH_USER`, `CORREO_SSH_PASSWORD_FILE`, `CORREO_SSH_KNOWN_HOSTS`, `CORREO_REMITENTE_EMAIL`, `PORTAL_PUBLIC_URL`, `SHAREPOINT_MODO`, `SHAREPOINT_SITE_URL`.
 
 ## Estructura
 

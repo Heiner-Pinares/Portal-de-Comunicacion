@@ -14,6 +14,21 @@ if ($env:DJANGO_DEBUG -ne "0") { throw "Para publicar configure DJANGO_DEBUG=0 e
 if ([string]::IsNullOrWhiteSpace($env:DJANGO_SECRET_KEY)) { throw "Para publicar configure una DJANGO_SECRET_KEY larga y aleatoria." }
 if ([string]::IsNullOrWhiteSpace($env:DJANGO_ALLOWED_HOSTS)) { throw "Para publicar configure DJANGO_ALLOWED_HOSTS con el nombre o IP del portal." }
 
+$AdHabilitado = @("1", "true", "yes", "si") -contains (($env:AD_ENABLED + "").Trim().ToLowerInvariant())
+if ($AdHabilitado) {
+    if ($env:PORTAL_ACCESO -ne "login") { throw "Active Directory requiere PORTAL_ACCESO=login." }
+    $AdRequired = @("AD_HOST", "AD_NETBIOS_DOMAIN", "AD_BASE_DN", "AD_MODE", "PORTAL_PUBLIC_URL")
+    $AdMissing = @($AdRequired | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
+    if ($AdMissing.Count -gt 0) { throw "Active Directory habilitado pero faltan variables: $($AdMissing -join ', ')." }
+    if ($env:AD_MODE -notin @("ldaps", "starttls")) { throw "En produccion AD_MODE debe ser ldaps o starttls." }
+    if ($env:PORTAL_PUBLIC_URL -notmatch '^https://') { throw "Active Directory requiere publicar el portal por HTTPS." }
+    $CookiesSeguras = @("1", "true", "yes", "si") -contains (($env:DJANGO_SECURE_COOKIES + "").Trim().ToLowerInvariant())
+    if (-not $CookiesSeguras) { throw "Active Directory requiere DJANGO_SECURE_COOKIES=true." }
+    if ($env:AD_CA_CERT_FILE -and -not (Test-Path -LiteralPath $env:AD_CA_CERT_FILE -PathType Leaf)) {
+        throw "No existe el certificado CA configurado en AD_CA_CERT_FILE."
+    }
+}
+
 $CorreoHabilitado = @("1", "true", "yes", "si") -contains (($env:CORREO_ENABLED + "").Trim().ToLowerInvariant())
 if ($CorreoHabilitado) {
     $Required = @("CORREO_SSH_HOST", "CORREO_SSH_USER", "CORREO_REMITENTE_EMAIL", "PORTAL_PUBLIC_URL")
@@ -35,6 +50,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Django check fallo." }
     & $Python manage.py migrate --noinput
     if ($LASTEXITCODE -ne 0) { throw "Las migraciones fallaron." }
+    if ($AdHabilitado) {
+        & $Python manage.py preparar_autenticacion_ad
+        if ($LASTEXITCODE -ne 0) { throw "No se pudieron preparar las cuentas para Active Directory." }
+    }
     & $Python manage.py collectstatic --noinput
     if ($LASTEXITCODE -ne 0) { throw "collectstatic fallo." }
     Write-Host "Iniciando Portal GFAC en ${ListenAddress}:$Port."

@@ -3,6 +3,7 @@ import re
 from functools import wraps
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -54,18 +55,27 @@ class UsuarioForm(forms.Form):
         self.persona, self.user = persona, user
         if persona:
             self.fields["jefe"].queryset = self.fields["jefe"].queryset.exclude(pk=persona.pk)
-        if not user:
+        if settings.AD_ENABLED:
+            del self.fields["usuario"]
+            del self.fields["restablecer"]
+        elif not user:
             del self.fields["restablecer"]  # una cuenta nueva siempre empieza con su código C
 
     def clean_codigo(self):
         codigo = self.cleaned_data["codigo"].strip().upper()
-        if not re.fullmatch(r"[A-Z0-9]+", codigo):
-            raise forms.ValidationError("Usa solo letras y números, por ejemplo C28134.")
+        patron = settings.AD_USERNAME_REGEX if settings.AD_ENABLED else r"[A-Z0-9]+"
+        if not re.fullmatch(patron, codigo):
+            raise forms.ValidationError("Usa un código corporativo válido, por ejemplo C28134 o E12345.")
         otros = Destinatario.objects.filter(codigo=codigo)
         if self.persona:
             otros = otros.exclude(pk=self.persona.pk)
         if otros.exists():
             raise forms.ValidationError(f"El código {codigo} ya es de {otros.first().nombre}.")
+        cuentas = User.objects.filter(username__iexact=codigo)
+        if self.user:
+            cuentas = cuentas.exclude(pk=self.user.pk)
+        if settings.AD_ENABLED and cuentas.exists():
+            raise forms.ValidationError("Ya existe una cuenta asociada a ese código corporativo.")
         return codigo
 
     def clean_usuario(self):
@@ -106,8 +116,6 @@ def _inicial(persona, user):
 
 @transaction.atomic
 def _guardar(form, persona, user):
-    from django.conf import settings
-
     d = form.cleaned_data
     persona = persona or Destinatario()
     persona.nombre = " ".join(d["nombre"].split())
@@ -124,15 +132,20 @@ def _guardar(form, persona, user):
 
     nueva = user is None
     if nueva:
-        user = User(username=d["usuario"] or usuario_sugerido(persona.nombre))
-    elif d["usuario"]:
+        user = User(username=d["codigo"] if settings.AD_ENABLED else (d.get("usuario") or usuario_sugerido(persona.nombre)))
+    elif settings.AD_ENABLED:
+        user.username = d["codigo"]
+    elif d.get("usuario"):
         user.username = d["usuario"]
     nombre, ap1, ap2 = partes_del_nombre(persona.nombre)
     user.first_name, user.last_name = nombre[:150], " ".join(p for p in (ap1, ap2) if p)[:150]
     user.email = persona.correo
     user.is_active = persona.activo
     user.is_superuser = user.is_staff = False  # el Superusuario es un perfil aparte
-    if nueva or d.get("restablecer"):
+    if settings.AD_ENABLED:
+        if user.has_usable_password():
+            user.set_unusable_password()
+    elif nueva or d.get("restablecer"):
         user.set_password(persona.codigo)
     user.save()
     if persona.usuario_id != user.pk:
@@ -170,7 +183,11 @@ def usuario_nuevo(request):
     form = UsuarioForm(request.POST or None, initial={"activo": True})
     if request.method == "POST" and form.is_valid():
         persona, user, _ = _guardar(form, None, None)
-        messages.success(request, f"Se creó el usuario {user.username}. Su contraseña inicial es su código {persona.codigo}.")
+        if settings.AD_ENABLED:
+            texto = f"Se creó el usuario {user.username}. Ingresará con su contraseña de Windows."
+        else:
+            texto = f"Se creó el usuario {user.username}. Su contraseña inicial es su código {persona.codigo}."
+        messages.success(request, texto)
         return redirect("comunicaciones:usuarios")
     return render(request, "comunicaciones/usuario_form.html", {"seccion": "usuarios", "form": form, "nuevo": True})
 

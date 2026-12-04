@@ -6,6 +6,13 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+
+def _env_bool(nombre, predeterminado=False):
+    valor = os.environ.get(nombre)
+    if valor is None:
+        return predeterminado
+    return valor.strip().lower() in {"1", "true", "yes", "si", "sí"}
+
 # En producción: definir DJANGO_SECRET_KEY y DJANGO_DEBUG=0 como variables de entorno.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-solo-local-cambiar-en-produccion")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
@@ -91,7 +98,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Cómo se identifica a las personas:
-#   login    -> pantalla «Inicia sesión»: usuario nombre.apellido y contraseña su código C (por defecto).
+#   login    -> formulario de acceso; usa AD con código C/E cuando AD_ENABLED=true.
 #   libre    -> todos entran directo; el portal pide el nombre una vez por navegador.
 #   windows  -> la cuenta de Windows llega sola desde el servidor (IIS con «Autenticación de Windows»).
 #               Si la cuenta no llega (por ejemplo con runserver en tu PC), se comporta como «libre».
@@ -113,9 +120,48 @@ PORTAL_DOMINIO_CORREO = os.environ.get("PORTAL_DOMINIO_CORREO", "claro.com.pe")
 # Cuentas que entran como administradoras de la matriz y del portal, separadas por coma (p. ej. alopez,ctapia)
 PORTAL_ADMINS = [c.strip().lower() for c in os.environ.get("PORTAL_ADMINS", "").split(",") if c.strip()]
 
+# Active Directory corporativo. El backend usa bind NTLM sobre LDAP protegido y
+# guarda solamente el perfil; la contrasena de Windows nunca se persiste.
+AD_ENABLED = _env_bool("AD_ENABLED", False)
+AD_HOST = os.environ.get("AD_HOST", "claro.pe").strip()
+AD_NETBIOS_DOMAIN = os.environ.get("AD_NETBIOS_DOMAIN", "CLARO").strip()
+AD_BASE_DN = os.environ.get("AD_BASE_DN", "dc=claro,dc=pe").strip()
+AD_MODE = os.environ.get("AD_MODE", "ldaps").strip().lower()
+AD_PORT = int(os.environ.get("AD_PORT", "636" if AD_MODE == "ldaps" else "389"))
+AD_CA_CERT_FILE = os.environ.get("AD_CA_CERT_FILE", "").strip()
+AD_CONNECT_TIMEOUT = int(os.environ.get("AD_CONNECT_TIMEOUT", "5"))
+AD_RECEIVE_TIMEOUT = int(os.environ.get("AD_RECEIVE_TIMEOUT", "10"))
+AD_USERNAME_REGEX = os.environ.get("AD_USERNAME_REGEX", r"^[CE][0-9]{5}$").strip()
+AD_ALLOWED_EMAIL_DOMAINS = {
+    d.strip().lower()
+    for d in os.environ.get("AD_ALLOWED_EMAIL_DOMAINS", "claro.com.pe").split(",")
+    if d.strip()
+}
+AD_DEFAULT_ROLE = os.environ.get("AD_DEFAULT_ROLE", "Consulta").strip()
+AD_SYNC_PROFILE = _env_bool("AD_SYNC_PROFILE", True)
+AD_RATE_LIMIT_ATTEMPTS = max(1, int(os.environ.get("AD_RATE_LIMIT_ATTEMPTS", "5")))
+AD_RATE_LIMIT_WINDOW_SECONDS = max(1, int(os.environ.get("AD_RATE_LIMIT_WINDOW_SECONDS", "300")))
+
+AUTHENTICATION_BACKENDS = (
+    [
+        "comunicaciones.autenticacion.ActiveDirectoryBackend",
+        "comunicaciones.autenticacion.SuperuserModelBackend",
+    ]
+    if AD_ENABLED
+    else ["django.contrib.auth.backends.ModelBackend"]
+)
+
 LOGIN_URL = "login"
 # Sin «Recordarme», la sesión se cierra al cerrar el navegador; con «Recordarme» dura 14 días.
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = _env_bool("DJANGO_SECURE_COOKIES", False)
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+if _env_bool("DJANGO_TRUST_X_FORWARDED_PROTO", False):
+    # Solo activar cuando un proxy confiable (por ejemplo IIS) sobrescribe esta cabecera.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 LOGIN_REDIRECT_URL = "comunicaciones:comunicar"
 LOGOUT_REDIRECT_URL = "login"
 

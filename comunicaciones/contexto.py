@@ -26,6 +26,8 @@ def portal(request):
         nombre = puesto = iniciales = ""
     return {
         "modo_acceso": settings.PORTAL_ACCESO,
+        "ad_enabled": settings.AD_ENABLED,
+        "ad_default_role": settings.AD_DEFAULT_ROLE,
         "v": _version_estaticos(),
         "sesion_iniciada": sesion,
         "sesion_nombre": nombre,

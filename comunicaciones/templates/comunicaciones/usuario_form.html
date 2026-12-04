@@ -6,7 +6,7 @@
 <div class="encabezado">
   <div>
     <h1>{% if nuevo %}Nuevo usuario{% else %}{{ persona.nombre|default:cuenta.get_full_name|default:cuenta.username }}{% endif %}</h1>
-    <p class="sub">{% if nuevo %}La contraseña inicial será su código C en mayúscula.{% else %}Usuario {{ cuenta.username }}{% if cuenta.last_login %} · último ingreso {{ cuenta.last_login|date:"d/m/Y H:i" }}{% else %} · aún no ingresa{% endif %}{% endif %}</p>
+    <p class="sub">{% if nuevo %}{% if ad_enabled %}Ingresará con su código corporativo y contraseña de Windows; el portal no guarda esa contraseña.{% else %}La contraseña inicial será su código C en mayúscula.{% endif %}{% else %}Usuario {{ cuenta.username }}{% if cuenta.last_login %} · último ingreso {{ cuenta.last_login|date:"d/m/Y H:i" }}{% else %} · aún no ingresa{% endif %}{% endif %}</p>
   </div>
 </div>
 
@@ -27,7 +27,7 @@
 
   <h2 class="form-usuario__titulo">Acceso</h2>
   <div class="form-usuario__grid">
-    {% include "comunicaciones/_campo.html" with campo=form.usuario %}
+    {% if form.usuario %}{% include "comunicaciones/_campo.html" with campo=form.usuario %}{% endif %}
     {% include "comunicaciones/_campo.html" with campo=form.correo %}
   </div>
   <div class="form-usuario__checks">
