@@ -18,6 +18,7 @@ from .forms import NuevaComunicacionForm, tipos_del_portal
 from .middleware import COOKIE_NOMBRE, UN_ANIO, nombre_de_cuenta
 from .models import (Area, Audiencia, Comunicacion, DatosMatriz, Destinatario, Envio, Medio, Recepcion,
                      TipoComunicacion, Visualizacion)
+from .vistas_ia import _puede_usar as puede_usar_ia
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -126,6 +127,10 @@ def comunicar(request):
         "paleta": settings.PALETA_DIFUSION,
         "acceso_libre": settings.PORTAL_ACCESO_LIBRE,
         "filas_destinatarios": form.filas_destinatarios,
+        "ai_whatsapp_enabled": bool(
+            settings.AI_ASSISTANT_ENABLED and settings.POWER_AUTOMATE_URL and puede_usar_ia(request.user)
+        ),
+        "ai_max_input_length": settings.AI_MAX_INPUT_LENGTH,
     })
 
 

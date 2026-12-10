@@ -197,8 +197,38 @@
       <h2><span class="paso__num">5</span>Mensaje para WhatsApp</h2>
       <span class="paso__nota">Al lanzar se copia con este formato para pegarlo en el grupo</span>
     </div>
+    {% if ai_whatsapp_enabled %}
+    <div class="wa-ia" id="wa-ia" data-url="{% url 'comunicaciones:sugerir_whatsapp_ia' %}">
+      <div class="wa-ia__cab">
+        <span class="wa-ia__icono" aria-hidden="true">✦</span>
+        <div><strong>Sugerencia con IA</strong><small>Pídele que adapte el mensaje utilizando la información que completaste.</small></div>
+      </div>
+      <div class="wa-ia__barra">
+        <label class="sr-only" for="wa-ia-consulta">Indicación para la IA</label>
+        <input id="wa-ia-consulta" type="text" maxlength="{{ ai_max_input_length }}"
+               placeholder="Ej.: Hazlo más breve, cercano y con una llamada a la acción">
+        <button class="btn btn--primario" id="wa-ia-enviar" type="button">Enviar a la IA</button>
+      </div>
+      <div class="wa-ia__atajos" aria-label="Indicaciones rápidas para la IA">
+        <button type="button">Hazlo más breve</button>
+        <button type="button">Usa un tono más cercano</button>
+        <button type="button">Hazlo más formal</button>
+      </div>
+      <p class="wa-ia__estado" id="wa-ia-estado" role="status" aria-live="polite"></p>
+      <div class="wa-ia__resultado" id="wa-ia-resultado" hidden>
+        <div class="wa-ia__resultado-cab"><strong>Sugerencia de la IA</strong><span>Revísala antes de usarla</span></div>
+        <pre id="wa-ia-respuesta"></pre>
+        <div class="wa-ia__acciones">
+          <button class="btn btn--primario btn--chico" id="wa-ia-usar" type="button">Usar esta sugerencia</button>
+          <button class="btn btn--suave btn--chico" id="wa-ia-copiar" type="button">Copiar</button>
+          <button class="btn btn--suave btn--chico" id="wa-ia-restaurar" type="button">Volver a la plantilla habitual</button>
+        </div>
+      </div>
+      <p class="wa-ia__aviso">No incluyas contraseñas, credenciales ni datos personales en la consulta.</p>
+    </div>
+    {% endif %}
     <div class="wa-plantilla" id="wa-plantilla" hidden>
-      <p id="wa-plantilla-texto">Hay una plantilla sugerida para este tipo de comunicación.</p>
+      <p><strong>Plantilla habitual</strong><span id="wa-plantilla-texto">Hay una plantilla sugerida para este tipo de comunicación.</span></p>
       <select id="wa-plantilla-select" aria-label="Plantilla" hidden></select>
       <button type="button" class="btn btn--negro btn--chico" id="wa-usar">Usar plantilla sugerida</button>
     </div>

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, vistas_usuarios
+from . import views, vistas_ia, vistas_usuarios
 
 app_name = "comunicaciones"
 
@@ -8,6 +8,7 @@ urlpatterns = [
     # Pestaña 1 · Comunicar
     path("", views.comunicar, name="comunicar"),
     path("flyer/plantilla/", views.plantilla_flyer, name="plantilla_flyer"),
+    path("api/ia/whatsapp/", vistas_ia.sugerir_whatsapp, name="sugerir_whatsapp_ia"),
     path("lanzada/<int:pk>/", views.lanzada, name="lanzada"),
     path("lanzada/<int:pk>/whatsapp/", views.marcar_whatsapp, name="marcar_whatsapp"),
     path("lanzada/<int:pk>/sharepoint/", views.marcar_landing, name="marcar_landing"),

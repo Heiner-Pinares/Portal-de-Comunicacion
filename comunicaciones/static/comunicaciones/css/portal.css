@@ -25,6 +25,7 @@
 }
 
 * { box-sizing: border-box; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; font: 14px/1.45 var(--fuente); color: var(--texto); background: var(--fondo); }
 a { color: inherit; }
@@ -216,8 +217,33 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 
 /* Paso WhatsApp */
 .wa-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
+.wa-ia { margin-bottom: 14px; padding: 15px; border: 1px solid #efb7b3; border-radius: 10px; background: linear-gradient(135deg, #fff8f7, #fff); }
+.wa-ia__cab { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.wa-ia__cab strong, .wa-ia__cab small { display: block; }
+.wa-ia__cab strong { font-size: 15px; }
+.wa-ia__cab small { margin-top: 2px; color: var(--texto-2); font-size: 12.5px; }
+.wa-ia__icono { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 9px; color: var(--rojo); background: var(--rojo-tinte); font-size: 19px; }
+.wa-ia__barra { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.wa-ia__barra input { min-width: 0; }
+.wa-ia__barra .btn { white-space: nowrap; }
+.wa-ia__atajos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.wa-ia__atajos button { padding: 5px 9px; border: 1px solid var(--linea); border-radius: 20px; color: var(--texto-2); background: var(--blanco); font-size: 12px; cursor: pointer; }
+.wa-ia__atajos button:hover { border-color: var(--rojo); color: var(--rojo-osc); }
+.wa-ia__estado { min-height: 18px; margin-top: 7px; color: var(--rojo-osc); font-size: 12.5px; }
+.wa-ia__estado--error { font-weight: 600; }
+.wa-ia__resultado { margin-top: 6px; padding: 12px; border: 1px solid var(--linea); border-radius: 8px; background: var(--blanco); }
+.wa-ia__resultado-cab { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.wa-ia__resultado-cab strong { font-size: 13.5px; }
+.wa-ia__resultado-cab span { color: var(--texto-2); font-size: 12px; }
+.wa-ia__resultado pre { margin: 0; color: var(--texto); font: 13px/1.5 var(--fuente); white-space: pre-wrap; word-break: break-word; }
+.wa-ia__acciones { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.wa-ia__aviso { margin-top: 8px; color: var(--texto-2); font-size: 11.5px; }
+.wa-ia--ocupada .wa-ia__icono { animation: pulso-ia 1s ease-in-out infinite alternate; }
+@keyframes pulso-ia { to { transform: scale(1.1); background: #f7cbc8; } }
 .wa-plantilla { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 12px 14px; background: var(--azul-tinte); border-radius: 8px; }
 .wa-plantilla p { flex: 1 1 220px; font-size: 13.5px; color: var(--azul-osc); }
+.wa-plantilla p strong, .wa-plantilla p span { display: block; }
+.wa-plantilla p strong { margin-bottom: 2px; color: var(--texto); }
 .wa-plantilla select { width: auto; height: 34px; font-size: 13px; }
 .wa-texto { font-family: var(--fuente); line-height: 1.5; min-height: 260px; }
 .wa-pendientes { font-size: 12.5px; color: var(--amarillo-osc); background: var(--amarillo-tinte); padding: 6px 10px; border-radius: 6px; margin-top: 8px; display: inline-block; }
@@ -547,4 +573,6 @@ a.salir { text-decoration: none; }
   .destinatarios-correo__cab { align-items: stretch; flex-direction: column; }
   .destinatario-fila { grid-template-columns: 1fr; }
   .destinatario-fila__roles > div { flex-wrap: wrap; }
+  .wa-ia__barra { grid-template-columns: 1fr; }
+  .wa-ia__barra .btn { width: 100%; }
 }

@@ -321,6 +321,7 @@ Para correr las pruebas: `python manage.py test comunicaciones`.
 ## Apoyos para difundir
 
 * **Plantillas de WhatsApp:** cada tipo que la matriz difunde por WhatsApp trae su texto sugerido, tomado del documento de plantillas. El encabezado cambia solo según la audiencia («📢 Equipo Facturación» o «📢 Jefaturas GFAC»). El portal cuenta los campos entre corchetes que faltan completar y reemplaza el enlace a la Landing al lanzar. Las plantillas se editan desde `/admin`.
+* **Sugerencia con IA:** opcionalmente reutiliza el flujo corporativo de Power Automate/AI Builder de 4DX. La plantilla habitual permanece visible; una barra permite pedir una alternativa y aplicarla solo después de revisarla. La URL firmada se conserva únicamente en el servidor. Consulta [ASISTENTE_IA.md](ASISTENTE_IA.md).
 * **Plantilla de flyer:** se descarga en PowerPoint en blanco o con el título, el mes y el cuerpo ya escritos. Es opcional, se puede subir ese flyer exportado como imagen o uno propio.
 * **Colores sugeridos:** rojo #D52C21, azul #109ADA, amarillo #FECA00, rosado #FF67B9, negro y blanco. Un clic copia el código.
 
@@ -352,7 +353,7 @@ Cada comunicación con el medio Landing deja su flyer en esa carpeta con el nomb
 
 ## Variables de entorno (producción)
 
-`PORTAL_ACCESO=login`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_SECURE_COOKIES`, `DJANGO_TRUST_X_FORWARDED_PROTO`, `AD_ENABLED`, `AD_HOST`, `AD_NETBIOS_DOMAIN`, `AD_BASE_DN`, `AD_MODE`, `AD_PORT`, `AD_CA_CERT_FILE`, `AD_CONNECT_TIMEOUT`, `AD_RECEIVE_TIMEOUT`, `AD_USERNAME_REGEX`, `AD_ALLOWED_EMAIL_DOMAINS`, `AD_DEFAULT_ROLE`, `AD_SYNC_PROFILE`, `AD_RATE_LIMIT_ATTEMPTS`, `AD_RATE_LIMIT_WINDOW_SECONDS`, `CORREO_ENABLED`, `CORREO_SSH_HOST`, `CORREO_SSH_USER`, `CORREO_SSH_PASSWORD_FILE`, `CORREO_SSH_KNOWN_HOSTS`, `CORREO_REMITENTE_EMAIL`, `PORTAL_PUBLIC_URL`, `SHAREPOINT_MODO`, `SHAREPOINT_SITE_URL`.
+`PORTAL_ACCESO=login`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_SECURE_COOKIES`, `DJANGO_TRUST_X_FORWARDED_PROTO`, `AD_ENABLED`, `AD_HOST`, `AD_NETBIOS_DOMAIN`, `AD_BASE_DN`, `AD_MODE`, `AD_PORT`, `AD_CA_CERT_FILE`, `AD_CONNECT_TIMEOUT`, `AD_RECEIVE_TIMEOUT`, `AD_USERNAME_REGEX`, `AD_ALLOWED_EMAIL_DOMAINS`, `AD_DEFAULT_ROLE`, `AD_SYNC_PROFILE`, `AD_RATE_LIMIT_ATTEMPTS`, `AD_RATE_LIMIT_WINDOW_SECONDS`, `AI_ASSISTANT_ENABLED`, `POWER_AUTOMATE_URL`, `AI_REQUEST_TIMEOUT`, `AI_MAX_INPUT_LENGTH`, `AI_MAX_CONTEXT_LENGTH`, `AI_MAX_RESPONSE_LENGTH`, `AI_RATE_LIMIT_REQUESTS`, `AI_RATE_LIMIT_WINDOW`, `AI_MAX_CONCURRENT_REQUESTS`, `AI_DUPLICATE_CACHE_SECONDS`, `AI_ASSISTANT_ALLOWED_GROUPS`, `CORREO_ENABLED`, `CORREO_SSH_HOST`, `CORREO_SSH_USER`, `CORREO_SSH_PASSWORD_FILE`, `CORREO_SSH_KNOWN_HOSTS`, `CORREO_REMITENTE_EMAIL`, `PORTAL_PUBLIC_URL`, `SHAREPOINT_MODO`, `SHAREPOINT_SITE_URL`.
 
 ## Estructura
 
@@ -362,6 +363,8 @@ comunicaciones/
   models.py                  Medio, TipoComunicacion (matriz), DatosMatriz, PlantillaWhatsApp, Area,
                              Destinatario, Comunicacion, Envio, Recepcion
   servicios.py               envíos por medio, seguimiento, texto de WhatsApp y flyer prellenado
+  ia_whatsapp.py             cliente seguro del flujo corporativo para sugerencias de WhatsApp
+  vistas_ia.py               endpoint interno autenticado de la IA
   importar.py                lectura del Excel oficial de la matriz
   middleware.py              acceso libre sin usuario ni contraseña
   views.py · urls.py         pantallas y descargas

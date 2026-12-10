@@ -20,6 +20,14 @@
   var selectPlantilla = $('#wa-plantilla-select');
   var btnUsar = $('#wa-usar');
   var ultimoTextoAuto = null;
+  var panelIa = $('#wa-ia');
+  var consultaIa = $('#wa-ia-consulta');
+  var enviarIa = $('#wa-ia-enviar');
+  var estadoIa = $('#wa-ia-estado');
+  var resultadoIa = $('#wa-ia-resultado');
+  var respuestaIa = $('#wa-ia-respuesta');
+  var textoAntesIa = '';
+  var iaOcupada = false;
   var filasDestinatario = $$('.destinatario-fila', form);
   var buscarDestinatario = $('#buscar-destinatario');
   var listaDestinatarios = $('#lista-destinatarios');
@@ -205,6 +213,103 @@
   btnUsar.addEventListener('click', usarPlantilla);
   selectPlantilla.addEventListener('change', usarPlantilla);
   textoWa.addEventListener('input', function () { refrescarWa(); actualizarBotonPlantilla(); });
+
+  /* ---------- Sugerencia corporativa con IA ---------- */
+  function contextoParaIa() {
+    var t = tipo();
+    return {
+      tipo: t ? t.tema : '',
+      audiencia: audiencia() === 'JEFATURAS' ? 'Solo jefaturas' : 'Toda la gerencia',
+      titulo: form.elements.titulo.value.trim(),
+      subtitulo: form.elements.subtitulo.value.trim(),
+      mensaje: form.elements.mensaje.value.trim(),
+      whatsapp: textoWa.value.trim()
+    };
+  }
+
+  function mostrarEstadoIa(texto, error) {
+    if (!estadoIa) return;
+    estadoIa.textContent = texto || '';
+    estadoIa.classList.toggle('wa-ia__estado--error', Boolean(error));
+  }
+
+  function marcarIaOcupada(ocupada) {
+    iaOcupada = ocupada;
+    if (!panelIa) return;
+    panelIa.classList.toggle('wa-ia--ocupada', ocupada);
+    enviarIa.disabled = ocupada;
+    consultaIa.disabled = ocupada;
+    enviarIa.textContent = ocupada ? 'Consultando…' : 'Enviar a la IA';
+  }
+
+  async function solicitarSugerenciaIa() {
+    var consulta = consultaIa.value.trim();
+    if (!consulta || iaOcupada) {
+      if (!consulta) mostrarEstadoIa('Escribe una indicación para la IA.', true);
+      return;
+    }
+    marcarIaOcupada(true);
+    mostrarEstadoIa('La IA está preparando una alternativa…', false);
+    try {
+      var csrf = $('input[name="csrfmiddlewaretoken"]', form).value;
+      var response = await fetch(panelIa.dataset.url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ consulta: consulta, contexto: contextoParaIa() })
+      });
+      var data;
+      try { data = await response.json(); }
+      catch (e) { data = { success: false, error: 'El servidor devolvió una respuesta no válida.' }; }
+      if (!response.ok || !data.success) throw new Error(data.error || 'No se pudo obtener la sugerencia.');
+      textoAntesIa = textoWa.value;
+      respuestaIa.textContent = data.respuesta;
+      resultadoIa.hidden = false;
+      mostrarEstadoIa('Sugerencia lista. Revísala antes de aplicarla.', false);
+    } catch (error) {
+      mostrarEstadoIa(error.message || 'No se pudo obtener la sugerencia.', true);
+    } finally {
+      marcarIaOcupada(false);
+      consultaIa.focus();
+    }
+  }
+
+  if (panelIa) {
+    enviarIa.addEventListener('click', solicitarSugerenciaIa);
+    consultaIa.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') { event.preventDefault(); solicitarSugerenciaIa(); }
+    });
+    $$('.wa-ia__atajos button', panelIa).forEach(function (button) {
+      button.addEventListener('click', function () { consultaIa.value = button.textContent; consultaIa.focus(); });
+    });
+    $('#wa-ia-usar').addEventListener('click', function () {
+      if (!respuestaIa.textContent.trim()) return;
+      textoWa.value = respuestaIa.textContent.trim();
+      ultimoTextoAuto = null;
+      refrescarWa();
+      actualizarBotonPlantilla();
+      mostrarEstadoIa('La sugerencia de IA se aplicó al mensaje editable.', false);
+    });
+    $('#wa-ia-restaurar').addEventListener('click', function () {
+      if (textoAntesIa) {
+        textoWa.value = textoAntesIa;
+        ultimoTextoAuto = textoAntesIa;
+        refrescarWa();
+        actualizarBotonPlantilla();
+        mostrarEstadoIa('Se restauró el texto que tenías antes de usar la IA.', false);
+      } else usarPlantilla();
+    });
+    $('#wa-ia-copiar').addEventListener('click', async function (event) {
+      var button = event.currentTarget;
+      try {
+        await navigator.clipboard.writeText(respuestaIa.textContent);
+        button.textContent = 'Copiado';
+      } catch (e) {
+        button.textContent = 'No se pudo copiar';
+      }
+      setTimeout(function () { button.textContent = 'Copiar'; }, 1500);
+    });
+  }
 
   function escapar(s) {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

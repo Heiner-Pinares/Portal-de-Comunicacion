@@ -28,6 +28,7 @@ $ConfigDirectory = Join-Path $RuntimeRoot "config"
 $SecretsDirectory = Join-Path $RuntimeRoot "secrets"
 $ConfigPath = Join-Path $ConfigDirectory "portal_environment.json"
 $SecretKeyPath = Join-Path $SecretsDirectory "django_secret_key.txt"
+$PowerAutomateUrlPath = Join-Path $SecretsDirectory "power_automate_url.txt"
 
 function Assert-Administrator {
     $Identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -181,6 +182,25 @@ if ($CorreoEnabled) {
     }
 }
 
+$AiEnabled = @("1", "true", "yes", "si") -contains (($env:AI_ASSISTANT_ENABLED + "").Trim().ToLowerInvariant())
+$PowerAutomateUrl = ($env:POWER_AUTOMATE_URL + "").Trim()
+$ExistingAiSecretIsValid = (Test-Path -LiteralPath $PowerAutomateUrlPath -PathType Leaf) -and `
+    ((Get-Item -LiteralPath $PowerAutomateUrlPath).Length -gt 0)
+if ($AiEnabled) {
+    if ([string]::IsNullOrWhiteSpace($PowerAutomateUrl) -and -not $ExistingAiSecretIsValid) {
+        throw "La IA esta habilitada, pero falta POWER_AUTOMATE_URL. Configure la URL firmada de Power Automate."
+    }
+    if (-not [string]::IsNullOrWhiteSpace($PowerAutomateUrl)) {
+        try { $AiUri = [Uri]$PowerAutomateUrl }
+        catch { throw "POWER_AUTOMATE_URL no es una URL valida." }
+        if ($AiUri.Scheme -ne "https" -or [string]::IsNullOrWhiteSpace($AiUri.Host) -or `
+                -not [string]::IsNullOrWhiteSpace($AiUri.UserInfo) -or `
+                -not [string]::IsNullOrWhiteSpace($AiUri.Fragment)) {
+            throw "POWER_AUTOMATE_URL debe ser HTTPS y no incluir credenciales ni fragmento."
+        }
+    }
+}
+
 New-Item -ItemType Directory -Force -Path $RuntimeRoot, $LogDirectory, $StaticRoot, $ConfigDirectory, $SecretsDirectory | Out-Null
 $RuntimeAcl = @(
     "*${ServiceSid}:(OI)(CI)RX",
@@ -218,12 +238,22 @@ $SecretAcl = @(
 )
 Set-ExplicitAcl -Path $SecretKeyPath -AccessEntries $SecretAcl
 $SecretKey = $null
+if ($AiEnabled) {
+    if (-not [string]::IsNullOrWhiteSpace($PowerAutomateUrl)) {
+        [IO.File]::WriteAllText($PowerAutomateUrlPath, $PowerAutomateUrl, [Text.UTF8Encoding]::new($false))
+    }
+    Set-ExplicitAcl -Path $PowerAutomateUrlPath -AccessEntries $SecretAcl
+}
+$PowerAutomateUrl = $null
 
 $NamesToPreserve = @(
     "PORTAL_ACCESO", "PORTAL_IP_DESDE_PROXY", "PORTAL_ADMIN_CODIGOS", "PORTAL_DOMINIO_CORREO", "PORTAL_ADMINS",
     "AD_ENABLED", "AD_HOST", "AD_NETBIOS_DOMAIN", "AD_BASE_DN", "AD_MODE", "AD_PORT", "AD_CA_CERT_FILE",
     "AD_CONNECT_TIMEOUT", "AD_RECEIVE_TIMEOUT", "AD_USERNAME_REGEX", "AD_ALLOWED_EMAIL_DOMAINS", "AD_DEFAULT_ROLE",
     "AD_SYNC_PROFILE", "AD_RATE_LIMIT_ATTEMPTS", "AD_RATE_LIMIT_WINDOW_SECONDS",
+    "AI_ASSISTANT_ENABLED", "AI_REQUEST_TIMEOUT", "AI_MAX_INPUT_LENGTH", "AI_MAX_CONTEXT_LENGTH",
+    "AI_MAX_RESPONSE_LENGTH", "AI_RATE_LIMIT_REQUESTS", "AI_RATE_LIMIT_WINDOW", "AI_MAX_CONCURRENT_REQUESTS",
+    "AI_DUPLICATE_CACHE_SECONDS", "AI_ASSISTANT_ALLOWED_GROUPS",
     "CORREO_ENABLED", "CORREO_SSH_HOST", "CORREO_SSH_PORT", "CORREO_SSH_USER", "CORREO_SSH_PASSWORD_FILE",
     "CORREO_SSH_TIMEOUT", "CORREO_SSH_KNOWN_HOSTS", "CORREO_REMITENTE_NOMBRE", "CORREO_REMITENTE_EMAIL",
     "SHAREPOINT_CARPETA", "SHAREPOINT_MODO", "SHAREPOINT_CARPETA_URL", "SHAREPOINT_SITE_URL",
@@ -238,6 +268,7 @@ $Config["DJANGO_DEBUG"] = "0"
 $Config["DJANGO_ALLOWED_HOSTS"] = ($AllowedHosts -join ",")
 $Config["DJANGO_CSRF_TRUSTED_ORIGINS"] = ($TrustedOrigins -join ",")
 $Config["DJANGO_SECRET_KEY_FILE"] = $SecretKeyPath
+if ($AiEnabled) { $Config["POWER_AUTOMATE_URL_FILE"] = $PowerAutomateUrlPath }
 $Config["DJANGO_STATIC_ROOT"] = $StaticRoot
 $Config["PORTAL_PUBLIC_URL"] = $Origin
 $Config["PORTAL_ACCESO"] = "login"
@@ -254,6 +285,7 @@ foreach ($Entry in $Config.GetEnumerator()) {
     [Environment]::SetEnvironmentVariable($Entry.Key, [string]$Entry.Value, "Process")
 }
 Remove-Item Env:DJANGO_SECRET_KEY -ErrorAction SilentlyContinue
+Remove-Item Env:POWER_AUTOMATE_URL -ErrorAction SilentlyContinue
 
 $WriteProbe = Join-Path $StaticRoot ".write-test-$PID"
 try { [IO.File]::WriteAllText($WriteProbe, "ok") }

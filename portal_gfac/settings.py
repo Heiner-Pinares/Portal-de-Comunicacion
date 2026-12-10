@@ -25,6 +25,19 @@ def _secret_key():
             return desde_archivo
     return "dev-solo-local-cambiar-en-produccion"
 
+
+def _secret_value(nombre, archivo_nombre):
+    directa = os.environ.get(nombre, "").strip()
+    if directa:
+        return directa
+    archivo = os.environ.get(archivo_nombre, "").strip()
+    if archivo:
+        try:
+            return Path(archivo).read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+    return ""
+
 # En producción: definir DJANGO_SECRET_KEY y DJANGO_DEBUG=0 como variables de entorno.
 SECRET_KEY = _secret_key()
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
@@ -169,6 +182,24 @@ AD_DEFAULT_ROLE = os.environ.get("AD_DEFAULT_ROLE", "Consulta").strip()
 AD_SYNC_PROFILE = _env_bool("AD_SYNC_PROFILE", True)
 AD_RATE_LIMIT_ATTEMPTS = max(1, int(os.environ.get("AD_RATE_LIMIT_ATTEMPTS", "5")))
 AD_RATE_LIMIT_WINDOW_SECONDS = max(1, int(os.environ.get("AD_RATE_LIMIT_WINDOW_SECONDS", "300")))
+
+# Sugerencias de WhatsApp mediante el flujo corporativo de Power Automate/AI
+# Builder usado por 4DX. La URL firmada permanece únicamente en el servidor.
+AI_ASSISTANT_ENABLED = _env_bool("AI_ASSISTANT_ENABLED", False)
+POWER_AUTOMATE_URL = _secret_value("POWER_AUTOMATE_URL", "POWER_AUTOMATE_URL_FILE")
+AI_REQUEST_TIMEOUT = int(os.environ.get("AI_REQUEST_TIMEOUT", "90"))
+AI_MAX_INPUT_LENGTH = int(os.environ.get("AI_MAX_INPUT_LENGTH", "1000"))
+AI_MAX_CONTEXT_LENGTH = int(os.environ.get("AI_MAX_CONTEXT_LENGTH", "12000"))
+AI_MAX_RESPONSE_LENGTH = int(os.environ.get("AI_MAX_RESPONSE_LENGTH", "4000"))
+AI_RATE_LIMIT_REQUESTS = int(os.environ.get("AI_RATE_LIMIT_REQUESTS", "10"))
+AI_RATE_LIMIT_WINDOW = int(os.environ.get("AI_RATE_LIMIT_WINDOW", "300"))
+AI_MAX_CONCURRENT_REQUESTS = int(os.environ.get("AI_MAX_CONCURRENT_REQUESTS", "2"))
+AI_DUPLICATE_CACHE_SECONDS = int(os.environ.get("AI_DUPLICATE_CACHE_SECONDS", "15"))
+AI_ASSISTANT_ALLOWED_GROUPS = {
+    value.strip()
+    for value in os.environ.get("AI_ASSISTANT_ALLOWED_GROUPS", "").split(",")
+    if value.strip()
+}
 
 AUTHENTICATION_BACKENDS = (
     [
