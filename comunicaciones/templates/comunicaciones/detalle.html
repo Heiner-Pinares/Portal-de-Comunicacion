@@ -32,7 +32,7 @@
 <section class="caja">
   <div class="tarjeta__tags">
     <span class="tag cat-{{ c.tipo.categoria }}">{{ c.tipo.tema }}</span>
-    {% if c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% endif %}
+    {% if c.grupo_destinatarios_id %}<span class="tag tag--negro">{{ c.grupo_destinatarios.nombre }}</span>{% elif c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% endif %}
     {% if c.urgente %}<span class="tag tag--urgente">Urgente</span>{% endif %}
   </div>
   <h1>{{ c.titulo }}</h1>

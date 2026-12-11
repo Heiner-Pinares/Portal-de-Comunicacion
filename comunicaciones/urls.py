@@ -8,6 +8,7 @@ urlpatterns = [
     # Pestaña 1 · Comunicar
     path("", views.comunicar, name="comunicar"),
     path("flyer/plantilla/", views.plantilla_flyer, name="plantilla_flyer"),
+    path("api/grupos-destinatarios/", views.crear_grupo_destinatarios, name="crear_grupo_destinatarios"),
     path("api/ia/whatsapp/", vistas_ia.sugerir_whatsapp, name="sugerir_whatsapp_ia"),
     path("lanzada/<int:pk>/", views.lanzada, name="lanzada"),
     path("lanzada/<int:pk>/whatsapp/", views.marcar_whatsapp, name="marcar_whatsapp"),

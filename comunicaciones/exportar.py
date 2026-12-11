@@ -59,7 +59,7 @@ def libro_historico(comunicaciones):
         return "No aplica"
 
     filas = [
-        (c.pk, _fecha(c.fecha), c.tipo.get_categoria_display(), c.tipo.tema, c.get_audiencia_display(),
+        (c.pk, _fecha(c.fecha), c.tipo.get_categoria_display(), c.tipo.tema, c.audiencia_texto,
          c.titulo + (f" · {c.subtitulo}" if c.subtitulo else ""),
          c.mensaje, c.area.nombre, c.lanzado_por_nombre, estado_medio(c, "LANDING"), estado_medio(c, "CORREO"),
          estado_medio(c, "WHATSAPP"), c.personas, c.vieron_flyer if c.flyer else "Sin flyer")

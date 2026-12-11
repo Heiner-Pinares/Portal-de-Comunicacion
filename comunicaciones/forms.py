@@ -2,7 +2,7 @@ from django import forms
 from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm
 
-from .models import Area, Audiencia, Comunicacion, Destinatario, Medio, TipoComunicacion
+from .models import Area, Audiencia, Comunicacion, Destinatario, GrupoDestinatarios, Medio, TipoComunicacion
 
 
 def tipos_del_portal():
@@ -18,6 +18,12 @@ DESTINO_OMITIR = "OMITIR"
 
 
 class NuevaComunicacionForm(forms.ModelForm):
+    grupo_destinatarios = forms.ModelChoiceField(
+        label="Grupo de destinatarios",
+        queryset=GrupoDestinatarios.objects.none(),
+        empty_label=None,
+        error_messages={"required": "Elige un grupo de destinatarios."},
+    )
     medios = forms.ModelMultipleChoiceField(
         queryset=Medio.objects.all(), widget=forms.CheckboxSelectMultiple,
         error_messages={"required": "Elige al menos un medio."},
@@ -25,7 +31,7 @@ class NuevaComunicacionForm(forms.ModelForm):
 
     class Meta:
         model = Comunicacion
-        fields = ["tipo", "audiencia", "area", "lanzado_por_nombre", "titulo", "subtitulo", "mensaje",
+        fields = ["tipo", "grupo_destinatarios", "area", "lanzado_por_nombre", "titulo", "subtitulo", "mensaje",
                   "frase_motivadora", "mensaje_whatsapp", "flyer", "urgente"]
         widgets = {
             "titulo": forms.TextInput(attrs={"placeholder": "Ej.: Cambio en la validación previa al ciclo de facturación"}),
@@ -47,21 +53,24 @@ class NuevaComunicacionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["tipo"].queryset = tipos_del_portal()
-        self.fields["audiencia"].choices = [
-            (Audiencia.GERENCIA, "Toda la gerencia"),
-            (Audiencia.JEFATURAS, "Solo jefaturas"),
-        ]
+        self.fields["grupo_destinatarios"].queryset = GrupoDestinatarios.objects.filter(activo=True).prefetch_related("miembros")
         self.fields["area"].queryset = Area.objects.all()
         self.fields["area"].empty_label = "Elige el área"
-        audiencia = (self.data.get("audiencia") if self.is_bound else self.initial.get("audiencia")) or Audiencia.GERENCIA
+        grupo_id = self.data.get("grupo_destinatarios") if self.is_bound else (
+            self.initial.get("grupo_destinatarios") or getattr(self.instance, "grupo_destinatarios_id", None)
+        )
+        miembros_grupo = set()
+        if str(grupo_id or "").isdigit():
+            grupo = GrupoDestinatarios.objects.filter(pk=grupo_id, activo=True).first()
+            if grupo:
+                miembros_grupo = set(grupo.miembros.filter(activo=True).values_list("pk", flat=True))
         self.personas_destino = list(
-            Destinatario.objects.filter(activo=True).select_related("area").order_by("-es_jefatura", "nombre")
+            Destinatario.objects.filter(activo=True).select_related("area").prefetch_related("grupos_destinatarios").order_by("nombre")
         )
         self.filas_destinatarios = []
         for persona in self.personas_destino:
             nombre = f"destino_{persona.pk}"
-            permitida = audiencia == Audiencia.GERENCIA or persona.es_jefatura
-            inicial = DESTINO_PARA if permitida and persona.correo else DESTINO_OMITIR
+            inicial = DESTINO_PARA if persona.pk in miembros_grupo and persona.correo else DESTINO_OMITIR
             self.fields[nombre] = forms.ChoiceField(
                 label=persona.nombre,
                 required=False,
@@ -74,7 +83,11 @@ class NuevaComunicacionForm(forms.ModelForm):
                 ],
                 widget=forms.RadioSelect(attrs={"class": "rol-correo"}),
             )
-            self.filas_destinatarios.append({"persona": persona, "campo": self[nombre]})
+            self.filas_destinatarios.append({
+                "persona": persona,
+                "campo": self[nombre],
+                "grupos": ",".join(str(g.pk) for g in persona.grupos_destinatarios.all() if g.activo),
+            })
 
     def clean_flyer(self):
         flyer = self.cleaned_data.get("flyer")
@@ -106,16 +119,16 @@ class NuevaComunicacionForm(forms.ModelForm):
             if any(m.codigo == Medio.LANDING for m in medios) and not datos.get("flyer") and "flyer" not in self.errors:
                 self.add_error("flyer", "Para publicar en la Landing (SharePoint) sube el flyer en PNG o JPG.")
         usa_correo = bool(medios and any(m.codigo == Medio.CORREO for m in medios))
-        audiencia = datos.get("audiencia")
+        grupo = datos.get("grupo_destinatarios")
         seleccion_explicita = any(str(k).startswith("destino_") for k in self.data) if self.is_bound else False
         para, copia = [], []
         if usa_correo:
+            miembros_grupo = set(grupo.miembros.values_list("pk", flat=True)) if grupo else set()
             for persona in self.personas_destino:
                 campo = f"destino_{persona.pk}"
                 rol = datos.get(campo, DESTINO_OMITIR)
                 if not seleccion_explicita:
-                    permitida = audiencia == Audiencia.GERENCIA or persona.es_jefatura
-                    rol = DESTINO_PARA if permitida and persona.correo else DESTINO_OMITIR
+                    rol = DESTINO_PARA if persona.pk in miembros_grupo and persona.correo else DESTINO_OMITIR
                 if rol in (DESTINO_PARA, DESTINO_CC) and not persona.correo:
                     self.add_error(campo, "Esta persona no tiene correo registrado.")
                     continue

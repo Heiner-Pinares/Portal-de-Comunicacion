@@ -27,10 +27,18 @@ MARCA_ENLACE = "[enlace al comunicado en la Landing Page]"
 ENCABEZADO = {Audiencia.GERENCIA: "📢 Equipo Facturación", Audiencia.JEFATURAS: "📢 Jefaturas GFAC"}
 
 
+def encabezado_para(comunicacion):
+    if comunicacion.grupo_destinatarios_id:
+        return f"📢 {comunicacion.grupo_destinatarios.nombre}"
+    return ENCABEZADO.get(comunicacion.audiencia, ENCABEZADO[Audiencia.GERENCIA])
+
+
 # ------------------------------------------------------------------ destinatarios
 def destinatarios_de(comunicacion):
     qs = Destinatario.objects.filter(activo=True).select_related("area")
-    if comunicacion.audiencia == Audiencia.JEFATURAS:
+    if comunicacion.grupo_destinatarios_id:
+        qs = qs.filter(grupos_destinatarios=comunicacion.grupo_destinatarios)
+    elif comunicacion.audiencia == Audiencia.JEFATURAS:
         qs = qs.filter(es_jefatura=True)
     return qs
 
@@ -224,7 +232,7 @@ def texto_whatsapp(comunicacion, request):
     enlace = request.build_absolute_uri(comunicacion.get_absolute_url()) + "?o=wa"
     texto = comunicacion.mensaje_whatsapp.strip()
     if not texto:
-        texto = "\n".join([ENCABEZADO.get(comunicacion.audiencia, ENCABEZADO[Audiencia.GERENCIA]),
+        texto = "\n".join([encabezado_para(comunicacion),
                            f"*{comunicacion.titulo}*", "", comunicacion.mensaje.strip(), "", f"🔗 {MARCA_ENLACE}"])
     return texto.replace(MARCA_ENLACE, enlace)
 

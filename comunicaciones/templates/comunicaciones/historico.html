@@ -26,8 +26,7 @@
   <label>Para
     <select name="para">
       <option value="">Todas</option>
-      <option value="GERENCIA" {% if f.para == 'GERENCIA' %}selected{% endif %}>Toda la gerencia</option>
-      <option value="JEFATURAS" {% if f.para == 'JEFATURAS' %}selected{% endif %}>Solo jefaturas</option>
+      {% for valor, nombre in grupos_filtro %}<option value="{{ valor }}" {% if f.para == valor %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
     </select>
   </label>
   <label>Área que comunica
@@ -68,7 +67,7 @@
       <div class="tarjeta__tags">
         <span class="tag cat-{{ c.tipo.categoria }}">{{ c.tipo.etiqueta_categoria }}</span>
         <span class="tag tag--suave">{{ c.tipo.nombre_corto }}</span>
-        {% if c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% endif %}
+        {% if c.grupo_destinatarios_id %}<span class="tag tag--negro">{{ c.grupo_destinatarios.nombre }}</span>{% elif c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% endif %}
       </div>
       <h3>{{ c.titulo }}</h3>
       <p class="tarjeta__meta">{{ c.area.nombre_corto }} · {{ c.fecha|date:"j M Y" }}</p>
@@ -90,7 +89,7 @@
         <td class="nowrap">{{ c.fecha|date:"d/m/Y" }}<small>{{ c.fecha|date:"H:i" }}</small></td>
         <td>{{ c.tipo.nombre_corto }}</td>
         <td><a class="tabla__titulo" href="{{ c.get_absolute_url }}">{{ c.titulo }}</a></td>
-        <td class="nowrap">{% if c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% else %}Toda la gerencia{% endif %}</td>
+        <td class="nowrap">{% if c.grupo_destinatarios_id %}<span class="tag tag--negro">{{ c.grupo_destinatarios.nombre }}</span>{% else %}{{ c.get_audiencia_display }}{% endif %}</td>
         <td>{{ c.area.nombre_corto }}</td>
         <td>{% for e in c.envios.all %}<span class="pill">{{ e.medio.nombre_corto }}</span> {% endfor %}</td>
         <td class="nowrap">{{ c.personas }} persona{{ c.personas|pluralize }}</td>

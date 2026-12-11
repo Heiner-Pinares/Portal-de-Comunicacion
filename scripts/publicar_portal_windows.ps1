@@ -85,6 +85,26 @@ function Invoke-PortalCommand {
 
 Assert-Administrator
 
+# Conservar la configuracion funcional de publicaciones anteriores. Los valores
+# definidos expresamente en la ventana actual tienen prioridad; el archivo solo
+# completa variables ausentes. Asi, cambiar la URL publica o habilitar una
+# integracion no desactiva accidentalmente AD, correo u otras integraciones.
+if (Test-Path -LiteralPath $ConfigPath -PathType Leaf) {
+    try {
+        $ExistingConfig = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($Property in $ExistingConfig.PSObject.Properties) {
+            $CurrentValue = [Environment]::GetEnvironmentVariable($Property.Name, "Process")
+            $ExistingValue = [string]$Property.Value
+            if ([string]::IsNullOrWhiteSpace($CurrentValue) -and -not [string]::IsNullOrWhiteSpace($ExistingValue)) {
+                [Environment]::SetEnvironmentVariable($Property.Name, $ExistingValue, "Process")
+            }
+        }
+    }
+    catch {
+        throw "No se pudo leer la configuracion existente en $ConfigPath. $($_.Exception.Message)"
+    }
+}
+
 if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
     throw "No existe $Python. Cree .venv e instale requirements.txt antes de publicar."
 }

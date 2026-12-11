@@ -11,7 +11,7 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .models import Area, Comunicacion, DatosMatriz, Destinatario, Envio, Medio, TipoComunicacion
+from .models import Area, Comunicacion, DatosMatriz, Destinatario, Envio, GrupoDestinatarios, Medio, TipoComunicacion
 
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
        b"\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7V\xbd\xfa\x00\x00\x00\x00IEND\xaeB`\x82")
@@ -26,9 +26,12 @@ class FlujoPortalTests(TestCase):
 
     def setUp(self):
         self.cambio_sgc = TipoComunicacion.objects.get(tema="Cambios en el SGC y en los procesos")
+        self.grupo = GrupoDestinatarios.objects.create(nombre="Equipo de prueba")
+        self.grupo.miembros.set(Destinatario.objects.filter(activo=True))
 
-    def _lanzar(self, tipo, medios, audiencia="GERENCIA", **extra):
-        datos = {"tipo": tipo.pk, "audiencia": audiencia, "area": Area.objects.first().pk, "titulo": "Prueba",
+    def _lanzar(self, tipo, medios, grupo=None, **extra):
+        datos = {"tipo": tipo.pk, "grupo_destinatarios": (grupo or self.grupo).pk,
+                 "area": Area.objects.first().pk, "titulo": "Prueba",
                  "lanzado_por_nombre": "Persona de prueba",
                  "mensaje": "Mensaje de prueba", "medios": [m.pk for m in medios]}
         datos.update(extra)
@@ -90,9 +93,11 @@ class FlujoPortalTests(TestCase):
             self.client.post(reverse("comunicaciones:marcar_landing", args=[c.pk]))
         self.assertTrue(Comunicacion.objects.get(pk=c.pk).completa)
 
-    def test_solo_jefaturas(self):
+    def test_grupo_restringe_destinatarios_y_visibilidad(self):
         tipo = TipoComunicacion.objects.get(tema="Cambios en regulaciones legales")
-        self._lanzar(tipo, list(tipo.medios.all()), audiencia="JEFATURAS")
+        grupo = GrupoDestinatarios.objects.create(nombre="Jefaturas elegidas")
+        grupo.miembros.set(Destinatario.objects.filter(es_jefatura=True))
+        self._lanzar(tipo, list(tipo.medios.all()), grupo=grupo)
         c = Comunicacion.objects.latest("fecha")
         self.assertEqual(c.recepciones.count(), Destinatario.objects.filter(es_jefatura=True).count())
         # Un colaborador que no es jefatura no la ve
@@ -303,10 +308,12 @@ class ImportarPersonasTests(TestCase):
             ["C28134", "Alessandra Michelle Lopez Hernandez", "Control y Mejoras de Facturación", "Practicante"],
             ["C12160", "DANIEL ALEJANDRO HIGA KAWANISHI", "Control y Mejoras de Facturación", "Jefe de Control y Mejoras de Facturación"]])),
             verbosity=0)
+        grupo = GrupoDestinatarios.objects.create(nombre="Personas importadas")
+        grupo.miembros.set(Destinatario.objects.filter(activo=True))
         cliente = self.client_class(REMOTE_USER="CLARO\\c28134")
         tipo = TipoComunicacion.objects.get(clave="cortes")  # solo correo
         cliente.post(reverse("comunicaciones:comunicar"), {
-            "tipo": tipo.pk, "audiencia": "GERENCIA", "area": Area.objects.first().pk, "titulo": "Corte",
+            "tipo": tipo.pk, "grupo_destinatarios": grupo.pk, "area": Area.objects.first().pk, "titulo": "Corte",
             "mensaje": "Sábado", "medios": [m.pk for m in tipo.medios.all()]})
         c = Comunicacion.objects.latest("fecha")
         self.assertEqual(c.lanzado_por_nombre, "Alessandra Michelle Lopez Hernandez")
@@ -330,9 +337,11 @@ class IdentificacionPorIPTests(TestCase):
         ruta = Path(tempfile.mkdtemp()) / "Puestos.xlsx"
         wb.save(ruta)
         call_command("importar_personas", str(ruta), verbosity=0)
+        self.grupo = GrupoDestinatarios.objects.create(nombre="Equipo identificado")
+        self.grupo.miembros.set(Destinatario.objects.filter(activo=True))
         tipo = TipoComunicacion.objects.get(clave="difusion")
         self.client.post(reverse("comunicaciones:comunicar"), {
-            "tipo": tipo.pk, "audiencia": "GERENCIA", "area": Area.objects.first().pk, "titulo": "Nueva versión",
+            "tipo": tipo.pk, "grupo_destinatarios": self.grupo.pk, "area": Area.objects.first().pk, "titulo": "Nueva versión",
             "mensaje": "Texto", "lanzado_por_nombre": "Equipo", "medios": [Medio.objects.get(codigo=Medio.CORREO).pk]})
         self.c = Comunicacion.objects.latest("fecha")
 
@@ -401,6 +410,8 @@ class InicioSesionYUsuariosTests(TestCase):
         wb.save(ruta)
         call_command("importar_personas", str(ruta), verbosity=0)
         call_command("crear_superusuario", "--password", "Clave-Super-2026", verbosity=0)
+        cls.grupo = GrupoDestinatarios.objects.create(nombre="Equipo de inicio de sesión")
+        cls.grupo.miembros.set(Destinatario.objects.filter(activo=True))
 
     def _entrar(self, usuario, clave):
         return self.client.post(reverse("login"), {"username": usuario, "password": clave}, follow=True)
@@ -516,7 +527,7 @@ class InicioSesionYUsuariosTests(TestCase):
         # Con comunicaciones recibidas se desactiva para conservar la evidencia
         tipo = TipoComunicacion.objects.get(clave="cortes")
         self.client.post(reverse("comunicaciones:comunicar"), {
-            "tipo": tipo.pk, "audiencia": "GERENCIA", "area": area.pk, "titulo": "Corte", "mensaje": "Sábado",
+            "tipo": tipo.pk, "grupo_destinatarios": self.grupo.pk, "area": area.pk, "titulo": "Corte", "mensaje": "Sábado",
             "medios": [m.pk for m in tipo.medios.all()]})
         antoinette = User.objects.get(username="antoinette.calmett")
         self.client.post(reverse("comunicaciones:usuario_eliminar", args=[antoinette.pk]))
@@ -532,7 +543,7 @@ class InicioSesionYUsuariosTests(TestCase):
         self._entrar("antoinette.calmett", "C14406")
         tipo = TipoComunicacion.objects.get(clave="cortes")
         self.client.post(reverse("comunicaciones:comunicar"), {
-            "tipo": tipo.pk, "audiencia": "GERENCIA", "area": Area.objects.first().pk, "titulo": "Corte",
+            "tipo": tipo.pk, "grupo_destinatarios": self.grupo.pk, "area": Area.objects.first().pk, "titulo": "Corte",
             "mensaje": "Sábado", "medios": [m.pk for m in tipo.medios.all()]})
         c = Comunicacion.objects.latest("fecha")
         self.assertEqual(c.lanzado_por_nombre, "Antoinette Calmett Castillo")

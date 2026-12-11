@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import (Area, Comunicacion, DatosMatriz, Destinatario, Envio, Medio, PlantillaWhatsApp, Recepcion,
+from .models import (Area, Comunicacion, DatosMatriz, Destinatario, Envio, GrupoDestinatarios, Medio, PlantillaWhatsApp, Recepcion,
                      TipoComunicacion, Visualizacion)
 
 
@@ -63,6 +63,19 @@ class DestinatarioAdmin(admin.ModelAdmin):
     search_fields = ("nombre", "codigo", "correo", "cargo", "ip")
 
 
+@admin.register(GrupoDestinatarios)
+class GrupoDestinatariosAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "total_miembros", "activo", "creado_por", "actualizado_en")
+    list_filter = ("activo",)
+    search_fields = ("nombre", "miembros__nombre", "miembros__correo")
+    filter_horizontal = ("miembros",)
+    readonly_fields = ("creado_por", "creado_en", "actualizado_en")
+
+    @admin.display(description="Integrantes")
+    def total_miembros(self, obj):
+        return obj.miembros.count()
+
+
 class EnvioInline(admin.TabularInline):
     model = Envio
     extra = 0
@@ -87,8 +100,8 @@ class VisualizacionInline(admin.TabularInline):
 
 @admin.register(Comunicacion)
 class ComunicacionAdmin(admin.ModelAdmin):
-    list_display = ("titulo", "tipo", "audiencia", "area", "lanzado_por_nombre", "fecha", "urgente")
-    list_filter = ("tipo__categoria", "audiencia", "area", "urgente")
+    list_display = ("titulo", "tipo", "grupo_destinatarios", "area", "lanzado_por_nombre", "fecha", "urgente")
+    list_filter = ("tipo__categoria", "grupo_destinatarios", "area", "urgente")
     search_fields = ("titulo", "mensaje")
     date_hierarchy = "fecha"
     inlines = [EnvioInline, VisualizacionInline, RecepcionInline]

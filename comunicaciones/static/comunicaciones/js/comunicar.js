@@ -1,10 +1,9 @@
-/* Pestaña «Comunicar»: matriz, audiencia, medios, plantilla de WhatsApp, flyer y validación. */
+/* Pestaña «Comunicar»: matriz, grupos, medios, plantilla de WhatsApp, flyer y validación. */
 (function () {
   'use strict';
 
   var MATRIZ = JSON.parse(document.getElementById('matriz-data').textContent);
   var MAX_MB = 10;
-  var ENCABEZADOS = { GERENCIA: '📢 Equipo Facturación', JEFATURAS: '📢 Jefaturas GFAC' };
   var MARCA_ENLACE = '[enlace al comunicado en la Landing Page]';
 
   var form = document.getElementById('form-comunicar');
@@ -36,10 +35,23 @@
   var listaAdicionales = $('#lista-destinatarios-adicionales');
   var vacioAdicionales = $('#destinatarios-adicionales-vacio');
   var alternarAdicionales = $('#alternar-destinatarios');
+  var panelCrearGrupo = $('#crear-grupo');
+  var listaGrupos = $('#lista-grupos');
+  var buscarMiembro = $('#buscar-miembro');
 
   function tipoId() { var r = $('input[name="tipo"]:checked', form); return r ? r.value : null; }
   function tipo() { var id = tipoId(); return id ? MATRIZ[id] : null; }
-  function audiencia() { var r = $('input[name="audiencia"]:checked', form); return r ? r.value : 'GERENCIA'; }
+  function grupoRadio() { return $('input[name="grupo_destinatarios"]:checked', form); }
+  function grupoId() { var r = grupoRadio(); return r ? r.value : ''; }
+  function grupoNombre() {
+    var r = grupoRadio();
+    var nombre = r ? $('strong', r.closest('.grupo-destino')) : null;
+    return nombre ? nombre.textContent.trim() : '';
+  }
+  function encabezadoGrupo() { return '📢 ' + (grupoNombre() || 'Equipo Facturación'); }
+  function perteneceAlGrupo(fila) {
+    return Boolean(grupoId()) && (fila.dataset.grupos || ',').indexOf(',' + grupoId() + ',') !== -1;
+  }
   function waMarcado() {
     var t = tarjetasMedio.filter(function (x) { return x.dataset.codigo === 'WHATSAPP'; })[0];
     return Boolean(t && t.querySelector('input').checked);
@@ -90,9 +102,7 @@
     });
     var resumen = $('#resumen-destinatarios');
     if (resumen) {
-      var predefinidos = audiencia() === 'JEFATURAS'
-        ? principales + ' jefatura' + (principales === 1 ? ' predefinida' : 's predefinidas')
-        : principales + ' colaborador' + (principales === 1 ? ' predefinido' : 'es predefinidos');
+      var predefinidos = principales + ' integrante' + (principales === 1 ? '' : 's') + ' del grupo';
       resumen.textContent = predefinidos
         + (adicionales ? ' · ' + adicionales + ' adicional' + (adicionales === 1 ? '' : 'es') : '')
         + ' · ' + para + ' directo' + (para === 1 ? '' : 's') + ' · ' + cc + ' en copia';
@@ -103,7 +113,7 @@
   function reubicarDestinatarios() {
     var hayAdicionales = false;
     filasDestinatario.forEach(function (fila) {
-      var principal = audiencia() === 'GERENCIA' || fila.dataset.jefatura === '1';
+      var principal = perteneceAlGrupo(fila);
       fila.dataset.principal = principal ? '1' : '0';
       fila.classList.toggle('destinatario-fila--adicional', !principal);
       if (principal) listaDestinatarios.appendChild(fila);
@@ -116,23 +126,18 @@
     filtrarDestinatarios();
   }
 
-  function aplicarAudienciaDestinatarios(reiniciarOpcionales) {
-    var soloJefaturas = audiencia() === 'JEFATURAS';
+  function aplicarGrupoDestinatarios(reiniciarOpcionales) {
     filasDestinatario.forEach(function (fila) {
-      var principal = !soloJefaturas || fila.dataset.jefatura === '1';
-      if (!principal && reiniciarOpcionales) {
-        if (rolDe(fila) !== 'OMITIR') fila.dataset.rolAnterior = rolDe(fila);
-        marcarRol(fila, 'OMITIR');
-      } else if (principal && reiniciarOpcionales && fila.dataset.rolAnterior) {
-        marcarRol(fila, fila.dataset.rolAnterior);
-        delete fila.dataset.rolAnterior;
+      var principal = perteneceAlGrupo(fila);
+      if (reiniciarOpcionales) {
+        marcarRol(fila, principal && fila.dataset.correo === '1' ? 'PARA' : 'OMITIR');
       }
     });
     reubicarDestinatarios();
     resumirDestinatarios();
   }
 
-  /* ---------- Matriz: medios y audiencia sugerida ---------- */
+  /* ---------- Matriz: medios permitidos ---------- */
   function aplicarTipo(conservar) {
     var t = tipo();
     var permitidos = t ? t.medios.map(String) : [];
@@ -149,13 +154,7 @@
       else if (!conservar) check.checked = true;
     });
 
-    $$('.opcion[data-audiencia]').forEach(function (op) {
-      var sugerida = Boolean(t) && op.dataset.audiencia === t.audiencia;
-      op.classList.toggle('opcion--sugerida', sugerida);
-      if (sugerida && !conservar) op.querySelector('input').checked = true;
-    });
-
-    aplicarAudienciaDestinatarios(!conservar);
+    aplicarGrupoDestinatarios(!conservar);
     prepararPlantillas();
     refrescar();
   }
@@ -169,7 +168,7 @@
 
   function conEncabezado(texto) {
     var lineas = texto.split('\n');
-    var enc = ENCABEZADOS[audiencia()];
+    var enc = encabezadoGrupo();
     if (/^📢/.test(lineas[0])) lineas[0] = enc;
     return lineas.join('\n');
   }
@@ -219,7 +218,7 @@
     var t = tipo();
     return {
       tipo: t ? t.tema : '',
-      audiencia: audiencia() === 'JEFATURAS' ? 'Solo jefaturas' : 'Toda la gerencia',
+      audiencia: grupoNombre(),
       titulo: form.elements.titulo.value.trim(),
       subtitulo: form.elements.subtitulo.value.trim(),
       mensaje: form.elements.mensaje.value.trim(),
@@ -320,7 +319,7 @@
     if (!texto) {
       var titulo = form.elements.titulo.value.trim() || 'Título del comunicado';
       var msj = form.elements.mensaje.value.trim() || 'Mensaje del comunicado';
-      texto = ENCABEZADOS[audiencia()] + '\n*' + titulo + '*\n\n' + msj + '\n\n🔗 ' + MARCA_ENLACE;
+      texto = encabezadoGrupo() + '\n*' + titulo + '*\n\n' + msj + '\n\n🔗 ' + MARCA_ENLACE;
     }
     var html = escapar(texto.replace(MARCA_ENLACE, '🔗enlace🔗'))
       .replace(/\*([^*\n]+)\*/g, '<b>$1</b>')
@@ -341,7 +340,7 @@
     pasoWa.hidden = !waMarcado();
     var nombres = $$('input[name="medios"]:checked', form).map(function (c) { return c.dataset.largo; });
     var resumen = $('#resumen');
-    var para = audiencia() === 'JEFATURAS' ? 'Solo jefaturas' : 'Toda la gerencia';
+    var para = grupoNombre() || 'Sin grupo seleccionado';
     if (!tipoId()) resumen.textContent = 'Elige un tipo de comunicación';
     else if (!nombres.length) resumen.textContent = 'Marca al menos un medio';
     else resumen.innerHTML = 'Para: <strong>' + para + '</strong> · por: <strong>' + nombres.join(' · ') + '</strong>';
@@ -352,17 +351,83 @@
   $$('input[name="tipo"]', form).forEach(function (r) {
     r.addEventListener('change', function () { aplicarTipo(false); limpiar('#paso-tipo'); });
   });
-  $$('input[name="audiencia"]', form).forEach(function (r) {
-    r.addEventListener('change', function () {
+  function alCambiarGrupo() {
       if (textoWa.value.trim()) {
         var nuevo = conEncabezado(textoWa.value);
         if (textoWa.value === ultimoTextoAuto) ultimoTextoAuto = nuevo;
         textoWa.value = nuevo;
       }
-      aplicarAudienciaDestinatarios(true);
+      aplicarGrupoDestinatarios(true);
       refrescar();
+  }
+  $$('input[name="grupo_destinatarios"]', form).forEach(function (r) { r.addEventListener('change', alCambiarGrupo); });
+
+  /* ---------- Creación de grupos (solo administración) ---------- */
+  if (panelCrearGrupo) {
+    var nombreGrupo = $('#grupo-nombre');
+    var estadoGrupo = $('#grupo-estado');
+    var guardarGrupo = $('#guardar-grupo');
+    var miembrosGrupo = $$('.crear-grupo__persona', panelCrearGrupo);
+    $('#abrir-grupo').addEventListener('click', function () {
+      panelCrearGrupo.hidden = false;
+      nombreGrupo.focus();
     });
-  });
+    $('#cerrar-grupo').addEventListener('click', function () { panelCrearGrupo.hidden = true; });
+    buscarMiembro.addEventListener('input', function () {
+      var termino = buscarMiembro.value.trim().toLowerCase();
+      miembrosGrupo.forEach(function (fila) {
+        fila.hidden = Boolean(termino) && fila.dataset.busqueda.indexOf(termino) === -1;
+      });
+    });
+    guardarGrupo.addEventListener('click', async function () {
+      var nombre = nombreGrupo.value.trim();
+      var ids = $$('.crear-grupo__persona input:checked', panelCrearGrupo).map(function (c) { return c.value; });
+      estadoGrupo.classList.remove('error');
+      if (!nombre) { estadoGrupo.textContent = 'Escribe un nombre para el grupo.'; estadoGrupo.classList.add('error'); return; }
+      if (!ids.length) { estadoGrupo.textContent = 'Selecciona al menos un colaborador.'; estadoGrupo.classList.add('error'); return; }
+      guardarGrupo.disabled = true;
+      guardarGrupo.textContent = 'Guardando…';
+      try {
+        var response = await fetch(panelCrearGrupo.dataset.url, {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': $('input[name="csrfmiddlewaretoken"]', form).value },
+          body: JSON.stringify({ nombre: nombre, miembros: ids })
+        });
+        var data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || 'No se pudo guardar el grupo.');
+        var etiqueta = document.createElement('label');
+        etiqueta.className = 'grupo-destino';
+        var radio = document.createElement('input');
+        radio.type = 'radio'; radio.name = 'grupo_destinatarios'; radio.value = String(data.grupo.id); radio.checked = true;
+        var marca = document.createElement('span'); marca.className = 'grupo-destino__marca'; marca.setAttribute('aria-hidden', 'true');
+        var contenido = document.createElement('span');
+        var titulo = document.createElement('strong'); titulo.textContent = data.grupo.nombre;
+        var detalle = document.createElement('small'); detalle.textContent = data.grupo.total + ' integrante' + (data.grupo.total === 1 ? '' : 's');
+        contenido.appendChild(titulo); contenido.appendChild(detalle);
+        etiqueta.appendChild(radio); etiqueta.appendChild(marca); etiqueta.appendChild(contenido);
+        var vacio = $('#grupos-vacio'); if (vacio) vacio.remove();
+        listaGrupos.appendChild(etiqueta);
+        data.grupo.miembros.forEach(function (id) {
+          var fila = $('.destinatario-fila input[name="destino_' + id + '"]', form);
+          if (!fila) return;
+          var contenedor = fila.closest('.destinatario-fila');
+          contenedor.dataset.grupos = (contenedor.dataset.grupos || ',') + data.grupo.id + ',';
+        });
+        radio.addEventListener('change', alCambiarGrupo);
+        alCambiarGrupo();
+        nombreGrupo.value = ''; buscarMiembro.value = '';
+        miembrosGrupo.forEach(function (fila) { fila.hidden = false; $('input', fila).checked = false; });
+        estadoGrupo.textContent = 'Grupo guardado y seleccionado.';
+        setTimeout(function () { panelCrearGrupo.hidden = true; estadoGrupo.textContent = ''; }, 900);
+      } catch (error) {
+        estadoGrupo.textContent = error.message || 'No se pudo guardar el grupo.';
+        estadoGrupo.classList.add('error');
+      } finally {
+        guardarGrupo.disabled = false;
+        guardarGrupo.textContent = 'Guardar grupo';
+      }
+    });
+  }
   function flyerObligatorio() {
     var req = $('#flyer-req');
     if (req) req.textContent = $('.medio[data-codigo="LANDING"] input:checked', form)
@@ -495,6 +560,7 @@
     $$('.error--js', form).forEach(function (x) { x.remove(); });
     var problemas = [];
     if (!tipoId()) problemas.push([$$('#paso-tipo .chips').pop(), 'Elige el tipo de comunicación.']);
+    if (!grupoId()) problemas.push([listaGrupos, 'Elige un grupo de destinatarios.']);
     if (!$('input[name="medios"]:checked', form)) problemas.push([$('#medios'), 'Elige al menos un medio.']);
     if (correoMarcado() && !$('.destinatario-fila input[value="PARA"]:checked', form))
       problemas.push([$('#lista-destinatarios'), 'Selecciona al menos una persona en «Para».']);

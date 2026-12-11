@@ -16,7 +16,7 @@ from .correo_corporativo import (
     _normalizar_direcciones,
 )
 from .forms import NuevaComunicacionForm
-from .models import Area, Audiencia, Comunicacion, Destinatario, Envio, Medio, Recepcion, TipoComunicacion
+from .models import Area, Audiencia, Comunicacion, Destinatario, Envio, GrupoDestinatarios, Medio, Recepcion, TipoComunicacion
 
 
 class CorreoCorporativoTests(TestCase):
@@ -57,6 +57,8 @@ class CorreoCorporativoTests(TestCase):
             codigo="C10002", nombre="Persona Copia", cargo="Jefe", area=self.area,
             correo="copia@claro.com.pe", activo=True, es_jefatura=True,
         )
+        self.grupo = GrupoDestinatarios.objects.create(nombre="Equipo de correo")
+        self.grupo.miembros.set([self.directa, self.copia])
         self.comunicacion = Comunicacion.objects.create(
             tipo=self.tipo, audiencia=Audiencia.GERENCIA, area=self.area, titulo="Cambio controlado",
             mensaje="Se actualizó el procedimiento.", lanzado_por_nombre="Equipo GFAC",
@@ -113,7 +115,7 @@ class CorreoCorporativoTests(TestCase):
 
     def test_formulario_acepta_para_y_cc_solo_desde_personas_de_bd(self):
         datos = {
-            "tipo": self.tipo.pk, "audiencia": Audiencia.GERENCIA, "area": self.area.pk,
+            "tipo": self.tipo.pk, "grupo_destinatarios": self.grupo.pk, "area": self.area.pk,
             "lanzado_por_nombre": "Equipo", "titulo": "Aviso", "mensaje": "Mensaje",
             "medios": [self.medio.pk], f"destino_{self.directa.pk}": "PARA",
             f"destino_{self.copia.pk}": "CC", "destino_999999": "PARA",
@@ -126,7 +128,7 @@ class CorreoCorporativoTests(TestCase):
     @override_settings(PORTAL_ACCESO="libre", PORTAL_ACCESO_LIBRE=True)
     def test_lanzamiento_respeta_la_seleccion_para_y_cc(self):
         datos = {
-            "tipo": self.tipo.pk, "audiencia": Audiencia.GERENCIA, "area": self.area.pk,
+            "tipo": self.tipo.pk, "grupo_destinatarios": self.grupo.pk, "area": self.area.pk,
             "lanzado_por_nombre": "Equipo", "titulo": "Aviso con destinatarios", "mensaje": "Mensaje",
             "medios": [self.medio.pk], f"destino_{self.directa.pk}": "PARA",
             f"destino_{self.copia.pk}": "CC",
@@ -143,16 +145,13 @@ class CorreoCorporativoTests(TestCase):
         self.assertEqual(mensaje["To"], "directa@claro.com.pe")
         self.assertEqual(mensaje["Cc"], "copia@claro.com.pe")
 
-    def test_audiencia_muestra_primero_toda_la_gerencia(self):
+    def test_formulario_muestra_grupos_guardados(self):
         form = NuevaComunicacionForm()
-        self.assertEqual(
-            list(form.fields["audiencia"].choices),
-            [(Audiencia.GERENCIA, "Toda la gerencia"), (Audiencia.JEFATURAS, "Solo jefaturas")],
-        )
+        self.assertEqual(list(form.fields["grupo_destinatarios"].queryset), [self.grupo])
 
-    def test_jefaturas_permite_agregar_no_jefatura_como_destinatario_adicional(self):
+    def test_grupo_permite_cambiar_para_y_cc(self):
         datos = {
-            "tipo": self.tipo.pk, "audiencia": Audiencia.JEFATURAS, "area": self.area.pk,
+            "tipo": self.tipo.pk, "grupo_destinatarios": self.grupo.pk, "area": self.area.pk,
             "lanzado_por_nombre": "Equipo", "titulo": "Aviso", "mensaje": "Mensaje",
             "medios": [self.medio.pk], f"destino_{self.directa.pk}": "PARA",
             f"destino_{self.copia.pk}": "CC",

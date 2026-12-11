@@ -535,6 +535,37 @@ a.salir { text-decoration: none; }
 
 /* ---------- Destinatarios directos y en copia ---------- */
 .destinatarios-correo { margin-top: 18px; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--blanco); overflow: hidden; }
+.grupos-destino { border: 1px solid var(--linea); border-radius: var(--radio); background: #fff; overflow: hidden; }
+.grupos-destino__cab { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px 18px; background: #f8f9fb; border-bottom: 1px solid var(--linea); }
+.grupos-destino__cab strong { font-size: 15px; }
+.grupos-destino__cab p { margin: 3px 0 0; color: var(--texto-2); font-size: 13px; }
+.grupos-destino__lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px 18px; }
+.grupo-destino { display: flex; align-items: center; gap: 11px; min-height: 62px; padding: 12px 14px; border: 1px solid var(--linea); border-radius: 9px; cursor: pointer; transition: border-color .15s, background .15s; }
+.grupo-destino:hover { border-color: #aaa; }
+.grupo-destino:has(input:checked) { border-color: var(--rojo); background: var(--rojo-tinte); box-shadow: inset 0 0 0 1px var(--rojo); }
+.grupo-destino input { position: absolute; opacity: 0; pointer-events: none; }
+.grupo-destino__marca { width: 19px; height: 19px; flex: 0 0 19px; border: 2px solid #999; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 4px #fff; }
+.grupo-destino input:checked + .grupo-destino__marca { border-color: var(--rojo); background: var(--rojo); }
+.grupo-destino strong, .grupo-destino small { display: block; }
+.grupo-destino small { margin-top: 3px; color: var(--texto-2); font-size: 12.5px; }
+.grupos-destino__vacio { grid-column: 1 / -1; margin: 0; padding: 14px; color: var(--texto-2); text-align: center; }
+.crear-grupo { margin: 0 18px 18px; border: 1px solid #efc5c2; border-radius: 10px; background: #fffafa; overflow: hidden; }
+.crear-grupo__cab { display: flex; justify-content: space-between; gap: 16px; padding: 14px 16px; background: var(--rojo-tinte); }
+.crear-grupo__cab p { margin: 3px 0 0; color: var(--texto-2); font-size: 12.5px; }
+.crear-grupo__cab button { border: 0; background: transparent; color: var(--texto-2); font-size: 24px; line-height: 1; cursor: pointer; }
+.crear-grupo__campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 16px; }
+.crear-grupo__campos label { color: var(--texto-2); font-size: 12.5px; font-weight: 600; }
+.crear-grupo__campos input { width: 100%; margin-top: 5px; }
+.crear-grupo__personas { max-height: 300px; overflow-y: auto; border-top: 1px solid var(--linea); border-bottom: 1px solid var(--linea); background: #fff; }
+.crear-grupo__persona { display: flex; align-items: center; gap: 11px; padding: 10px 16px; border-bottom: 1px solid #eee; cursor: pointer; }
+.crear-grupo__persona:last-child { border-bottom: 0; }
+.crear-grupo__persona:hover { background: #fafafa; }
+.crear-grupo__persona input { width: 18px; height: 18px; accent-color: var(--rojo); }
+.crear-grupo__persona strong, .crear-grupo__persona small { display: block; }
+.crear-grupo__persona small { margin-top: 2px; color: var(--texto-2); font-size: 12px; }
+.crear-grupo__pie { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 12px 16px; }
+.crear-grupo__pie p { margin: 0; color: var(--texto-2); font-size: 12.5px; }
+.crear-grupo__pie p.error { color: var(--rojo); }
 .destinatarios-correo__cab { display: flex; align-items: center; gap: 18px; padding: 16px 18px; background: #f8f9fb; border-bottom: 1px solid var(--linea); }
 .destinatarios-correo__cab > div { flex: 1; }
 .destinatarios-correo__cab strong { font-size: 15px; }
@@ -570,6 +601,8 @@ a.salir { text-decoration: none; }
 .destinatarios-adicionales__ayuda { margin-top: 8px; padding: 8px 10px; border-radius: 6px; color: var(--texto-2); background: #f6f7f9; font-size: 12px; }
 .destinatario-fila--adicional { padding-left: 10px; padding-right: 10px; }
 @media (max-width: 760px) {
+  .grupos-destino__cab, .crear-grupo__pie { align-items: stretch; flex-direction: column; }
+  .grupos-destino__lista, .crear-grupo__campos { grid-template-columns: 1fr; }
   .destinatarios-correo__cab { align-items: stretch; flex-direction: column; }
   .destinatario-fila { grid-template-columns: 1fr; }
   .destinatario-fila__roles > div { flex-wrap: wrap; }

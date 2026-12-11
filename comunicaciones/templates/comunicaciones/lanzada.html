@@ -8,7 +8,7 @@
 <p class="sub">{{ c.titulo }}</p>
 <div class="tags-centro">
   <span class="tag cat-{{ c.tipo.categoria }}">{{ c.tipo.tema }}</span>
-  <span class="tag {% if c.solo_jefaturas %}tag--negro{% endif %}">Para: {{ c.get_audiencia_display|lower }}</span>
+  <span class="tag {% if c.grupo_destinatarios_id %}tag--negro{% endif %}">Para: {{ c.audiencia_texto }}</span>
 </div>
 
 <ul class="lista-envios">

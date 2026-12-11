@@ -36,6 +36,7 @@ class Medio(models.Model):
 class Audiencia(models.TextChoices):
     GERENCIA = "GERENCIA", "Toda la gerencia"
     JEFATURAS = "JEFATURAS", "Solo jefaturas"
+    GRUPO = "GRUPO", "Grupo de destinatarios"
     INDIVIDUAL = "INDIVIDUAL", "Individual"
 
 
@@ -193,9 +194,38 @@ class Destinatario(models.Model):
         super().save(*args, **kwargs)
 
 
+class GrupoDestinatarios(models.Model):
+    """Grupo reutilizable de colaboradores definido manualmente por una administradora."""
+
+    nombre = models.CharField(max_length=80, unique=True)
+    miembros = models.ManyToManyField(Destinatario, related_name="grupos_destinatarios")
+    activo = models.BooleanField(default=True)
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="grupos_creados"
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["nombre"]
+        verbose_name = "grupo de destinatarios"
+        verbose_name_plural = "grupos de destinatarios"
+
+    def __str__(self):
+        return self.nombre
+
+    def save(self, *args, **kwargs):
+        self.nombre = " ".join((self.nombre or "").split())
+        super().save(*args, **kwargs)
+
+
 class Comunicacion(models.Model):
     tipo = models.ForeignKey(TipoComunicacion, on_delete=models.PROTECT, related_name="comunicaciones")
     audiencia = models.CharField("para", max_length=10, choices=Audiencia.choices, default=Audiencia.GERENCIA)
+    grupo_destinatarios = models.ForeignKey(
+        GrupoDestinatarios, on_delete=models.PROTECT, related_name="comunicaciones", null=True, blank=True,
+        verbose_name="grupo de destinatarios",
+    )
     area = models.ForeignKey(Area, on_delete=models.PROTECT, related_name="comunicaciones", verbose_name="área que comunica")
     titulo = models.CharField("título", max_length=140)
     subtitulo = models.CharField("subtítulo", max_length=120, blank=True)
@@ -224,6 +254,10 @@ class Comunicacion(models.Model):
     @property
     def solo_jefaturas(self):
         return self.audiencia == Audiencia.JEFATURAS
+
+    @property
+    def audiencia_texto(self):
+        return self.grupo_destinatarios.nombre if self.grupo_destinatarios_id else self.get_audiencia_display()
 
     @property
     def medios_usados(self):

@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import quote
@@ -5,6 +6,7 @@ from urllib.parse import quote
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,7 +18,7 @@ from django.views.decorators.http import require_POST
 from . import exportar, servicios
 from .forms import NuevaComunicacionForm, tipos_del_portal
 from .middleware import COOKIE_NOMBRE, UN_ANIO, nombre_de_cuenta
-from .models import (Area, Audiencia, Comunicacion, DatosMatriz, Destinatario, Envio, Medio, Recepcion,
+from .models import (Area, Audiencia, Comunicacion, DatosMatriz, Destinatario, Envio, GrupoDestinatarios, Medio, Recepcion,
                      TipoComunicacion, Visualizacion)
 from .vistas_ia import _puede_usar as puede_usar_ia
 
@@ -27,7 +29,7 @@ PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentatio
 # ------------------------------------------------------------------ utilidades
 def _comunicaciones():
     return (
-        Comunicacion.objects.select_related("tipo", "area")
+        Comunicacion.objects.select_related("tipo", "area", "grupo_destinatarios")
         .prefetch_related(Prefetch("envios", queryset=Envio.objects.select_related("medio")))
         .annotate(
             total_dest=Count("recepciones", distinct=True),
@@ -46,14 +48,27 @@ def _es_jefatura(user):
 
 
 def _visibles(qs, user):
-    """Lo marcado «Solo jefaturas» solo lo ven las jefaturas, quien lo lanzó y los administradores."""
-    if user.is_staff or _es_jefatura(user):
+    """Los grupos controlan quién puede ver cada comunicación; se conserva compatibilidad con las antiguas."""
+    if user.is_staff:
         return qs
-    return qs.filter(Q(audiencia=Audiencia.GERENCIA) | Q(lanzado_por=user))
+    filtros = Q(lanzado_por=user) | Q(grupo_destinatarios__isnull=True, audiencia=Audiencia.GERENCIA)
+    destinatario = getattr(user, "destinatario", None)
+    if destinatario:
+        filtros |= Q(grupo_destinatarios__miembros=destinatario)
+        if destinatario.es_jefatura:
+            filtros |= Q(grupo_destinatarios__isnull=True, audiencia=Audiencia.JEFATURAS)
+    return qs.filter(filtros).distinct()
 
 
 def _puede_ver_seguimiento(user, c):
+    if c.grupo_destinatarios_id:
+        return user.is_staff or c.lanzado_por_id == user.pk
     return user.is_staff or _es_jefatura(user) or c.lanzado_por_id == user.pk
+
+
+def _puede_administrar_grupos(user):
+    destinatario = getattr(user, "destinatario", None)
+    return bool(user.is_staff or user.is_superuser or (destinatario and destinatario.administra_portal))
 
 
 def _guardar_nombre(respuesta, nombre):
@@ -90,6 +105,7 @@ def comunicar(request):
             form = NuevaComunicacionForm(datos, request.FILES)
         if form.is_valid():
             c = form.save(commit=False)
+            c.audiencia = Audiencia.GRUPO
             c.lanzado_por = request.user
             c.visitante_autor = request.visitante
             c.save()
@@ -122,7 +138,11 @@ def comunicar(request):
         "medios": Medio.objects.all(),
         "matriz": _matriz_para_js(),
         "tipo_elegido": str(form["tipo"].value() or ""),
-        "audiencia_elegida": form["audiencia"].value() or "",
+        "grupo_elegido": str(form["grupo_destinatarios"].value() or ""),
+        "grupos_destinatarios": GrupoDestinatarios.objects.filter(activo=True).prefetch_related("miembros").annotate(
+            total_miembros=Count("miembros", filter=Q(miembros__activo=True), distinct=True)
+        ),
+        "puede_administrar_grupos": _puede_administrar_grupos(request.user),
         "medios_elegidos": [str(v) for v in (form["medios"].value() or [])],
         "paleta": settings.PALETA_DIFUSION,
         "acceso_libre": settings.PORTAL_ACCESO_LIBRE,
@@ -132,6 +152,41 @@ def comunicar(request):
         ),
         "ai_max_input_length": settings.AI_MAX_INPUT_LENGTH,
     })
+
+
+@login_required
+@require_POST
+def crear_grupo_destinatarios(request):
+    if not _puede_administrar_grupos(request.user):
+        return JsonResponse({"ok": False, "error": "Solo una persona administradora puede crear grupos."}, status=403)
+    try:
+        datos = json.loads(request.body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({"ok": False, "error": "La solicitud no es válida."}, status=400)
+    nombre = " ".join(str(datos.get("nombre", "")).split())
+    miembros_solicitados = datos.get("miembros", [])
+    if not nombre:
+        return JsonResponse({"ok": False, "error": "Escribe un nombre para el grupo."}, status=400)
+    if len(nombre) > 80:
+        return JsonResponse({"ok": False, "error": "El nombre del grupo no puede superar 80 caracteres."}, status=400)
+    if GrupoDestinatarios.objects.filter(nombre__iexact=nombre).exists():
+        return JsonResponse({"ok": False, "error": "Ya existe un grupo con ese nombre."}, status=400)
+    try:
+        ids = {int(valor) for valor in miembros_solicitados}
+    except (TypeError, ValueError):
+        return JsonResponse({"ok": False, "error": "La lista de colaboradores no es válida."}, status=400)
+    personas = list(Destinatario.objects.filter(pk__in=ids, activo=True).order_by("nombre"))
+    if not personas:
+        return JsonResponse({"ok": False, "error": "Selecciona al menos un colaborador."}, status=400)
+    if len(personas) != len(ids):
+        return JsonResponse({"ok": False, "error": "Uno de los colaboradores ya no está disponible."}, status=400)
+    with transaction.atomic():
+        grupo = GrupoDestinatarios.objects.create(nombre=nombre, creado_por=request.user)
+        grupo.miembros.set(personas)
+    return JsonResponse({
+        "ok": True,
+        "grupo": {"id": grupo.pk, "nombre": grupo.nombre, "total": len(personas), "miembros": sorted(ids)},
+    }, status=201)
 
 
 @login_required
@@ -206,7 +261,10 @@ def _filtrar_historico(request):
     if f["tipo"]:
         qs = qs.filter(tipo_id=f["tipo"])
     if f["para"]:
-        qs = qs.filter(audiencia=f["para"])
+        if f["para"].startswith("grupo-") and f["para"][6:].isdigit():
+            qs = qs.filter(grupo_destinatarios_id=f["para"][6:])
+        else:
+            qs = qs.filter(audiencia=f["para"], grupo_destinatarios__isnull=True)
     if f["area"]:
         qs = qs.filter(area_id=f["area"])
     if f["mes"]:
@@ -232,6 +290,7 @@ def historico(request):
         "vista": "tabla" if request.GET.get("vista") == "tabla" else "tarjetas",
         "tipos": TipoComunicacion.objects.all(),
         "areas": Area.objects.all(),
+        "grupos_filtro": [(f"grupo-{grupo.pk}", grupo.nombre) for grupo in GrupoDestinatarios.objects.filter(activo=True)],
         "meses": meses,
         "urgentes": urgentes,
         "query_sin_vista": "&".join(f"{k}={v}" for k, v in f.items() if v),

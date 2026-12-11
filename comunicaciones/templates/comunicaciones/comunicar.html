@@ -35,31 +35,56 @@
   <section class="paso" id="paso-audiencia">
     <div class="paso__cab">
       <h2><span class="paso__num">2</span>¿Para quién es?</h2>
-      <span class="paso__nota">Sugerido según «¿A quién comunica?» de la matriz</span>
+      <span class="paso__nota">Selecciona un grupo creado por la administración</span>
     </div>
-    <div class="opciones-2">
-      <label class="opcion" data-audiencia="GERENCIA">
-        <input type="radio" name="audiencia" value="GERENCIA" {% if audiencia_elegida == 'GERENCIA' or not audiencia_elegida %}checked{% endif %}>
-        <span class="opcion__titulo"><span class="opcion__radio"></span>Toda la gerencia<span class="opcion__sugerida">Sugerido</span></span>
-        <small>Todos los colaboradores de la Gerencia de Facturación a Clientes.</small>
-      </label>
-      <label class="opcion" data-audiencia="JEFATURAS">
-        <input type="radio" name="audiencia" value="JEFATURAS" {% if audiencia_elegida == 'JEFATURAS' %}checked{% endif %}>
-        <span class="opcion__titulo"><span class="opcion__radio"></span>Solo jefaturas<span class="opcion__sugerida">Sugerido</span></span>
-        <small>Gerente de Facturación a Clientes y jefes de Facturación, Soporte Post Facturación y Control y Mejoras. Solo ellos lo ven en el portal.</small>
-      </label>
+    <div class="grupos-destino">
+      <div class="grupos-destino__cab">
+        <div><strong>Grupos de destinatarios</strong><p>Los integrantes del grupo podrán recibir y ver esta comunicación.</p></div>
+        {% if puede_administrar_grupos %}<button class="btn btn--suave btn--chico" id="abrir-grupo" type="button">Agregar grupo</button>{% endif %}
+      </div>
+      <div class="grupos-destino__lista" id="lista-grupos">
+        {% for grupo in grupos_destinatarios %}
+        <label class="grupo-destino">
+          <input type="radio" name="grupo_destinatarios" value="{{ grupo.pk }}" {% if grupo_elegido == grupo.pk|stringformat:'s' %}checked{% endif %}>
+          <span class="grupo-destino__marca" aria-hidden="true"></span>
+          <span><strong>{{ grupo.nombre }}</strong><small>{{ grupo.total_miembros }} integrante{{ grupo.total_miembros|pluralize }}</small></span>
+        </label>
+        {% empty %}
+        <p class="grupos-destino__vacio" id="grupos-vacio">Todavía no hay grupos. Una persona administradora debe crear el primero.</p>
+        {% endfor %}
+      </div>
+      {% if form.grupo_destinatarios.errors %}<p class="error">{{ form.grupo_destinatarios.errors.0 }}</p>{% endif %}
+
+      {% if puede_administrar_grupos %}
+      <div class="crear-grupo" id="crear-grupo" data-url="{% url 'comunicaciones:crear_grupo_destinatarios' %}" hidden>
+        <div class="crear-grupo__cab"><div><strong>Nuevo grupo</strong><p>Escribe un nombre y elige manualmente sus integrantes.</p></div><button type="button" id="cerrar-grupo" aria-label="Cerrar">×</button></div>
+        <div class="crear-grupo__campos">
+          <label>Nombre del grupo<input type="text" id="grupo-nombre" maxlength="80" placeholder="Ej.: Equipo de Facturación Mayorista"></label>
+          <label>Buscar colaboradores<input type="search" id="buscar-miembro" placeholder="Nombre, área o correo"></label>
+        </div>
+        <div class="crear-grupo__personas" id="lista-miembros">
+          {% for fila in filas_destinatarios %}
+          <label class="crear-grupo__persona" data-busqueda="{{ fila.persona.nombre|lower }} {{ fila.persona.area.nombre|lower }} {{ fila.persona.correo|default:''|lower }}">
+            <input type="checkbox" value="{{ fila.persona.pk }}">
+            <span><strong>{{ fila.persona.nombre }}</strong><small>{{ fila.persona.cargo|default:'Sin posición' }} · {{ fila.persona.area.nombre_corto }}</small></span>
+          </label>
+          {% endfor %}
+        </div>
+        <div class="crear-grupo__pie"><p id="grupo-estado" role="status" aria-live="polite"></p><button class="btn btn--primario" id="guardar-grupo" type="button">Guardar grupo</button></div>
+      </div>
+      {% endif %}
     </div>
     <div class="destinatarios-correo" id="destinatarios-correo">
       <div class="destinatarios-correo__cab">
         <div>
           <strong>Destinatarios del correo</strong>
-          <p>La audiencia define quién ve la comunicación en el portal. Aquí puedes elegir quién la recibe directamente o en copia por correo.</p>
+          <p>Los integrantes del grupo aparecen como destinatarios principales. Para el correo puedes cambiar entre «Para», «CC» o «No enviar».</p>
         </div>
       </div>
       <div class="destinatarios-correo__resumen" id="resumen-destinatarios" aria-live="polite"></div>
       <div class="destinatarios-lista destinatarios-lista--principales" id="lista-destinatarios">
         {% for fila in filas_destinatarios %}
-        <div class="destinatario-fila" data-jefatura="{% if fila.persona.es_jefatura %}1{% else %}0{% endif %}"
+        <div class="destinatario-fila" data-grupos=",{{ fila.grupos }},"
              data-correo="{% if fila.persona.correo %}1{% else %}0{% endif %}"
              data-busqueda="{{ fila.persona.nombre|lower }} {{ fila.persona.area.nombre|lower }} {{ fila.persona.correo|default:''|lower }}">
           <div class="destinatario-fila__persona">
@@ -86,7 +111,7 @@
           <p class="destinatarios-adicionales__ayuda">Los destinatarios adicionales son opcionales. Puedes agregarlos o quitarlos si es necesario.</p>
         </div>
       </div>
-      <p class="ayuda">Esta selección se usa cuando el medio «Correo electrónico» está marcado. Los destinatarios adicionales no cambian la audiencia del portal.</p>
+      <p class="ayuda">El grupo controla quién puede ver la comunicación en el portal. Los destinatarios adicionales del correo no modifican sus integrantes.</p>
     </div>
   </section>
 
