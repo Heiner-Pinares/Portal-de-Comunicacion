@@ -44,16 +44,19 @@ function Set-ExplicitAcl {
         [Parameter(Mandatory = $true)][string[]]$AccessEntries,
         [switch]$Recursive
     )
-    $InheritanceArgs = @($Path, "/inheritance:r", "/C")
-    if ($Recursive) { $InheritanceArgs += "/T" }
-    & icacls.exe @InheritanceArgs | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "No se pudo restringir la herencia de $Path." }
+    # Conceder primero los permisos explícitos. Si se quita antes la herencia
+    # de un árbol existente, algunos archivos pueden quedarse sin ninguna ACE
+    # y ni siquiera una consola elevada logra recorrerlos para repararlos.
     foreach ($Entry in $AccessEntries) {
         $GrantArgs = @($Path, "/grant:r", $Entry, "/C")
         if ($Recursive) { $GrantArgs += "/T" }
         & icacls.exe @GrantArgs | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "No se pudo asignar $Entry en $Path." }
     }
+    $InheritanceArgs = @($Path, "/inheritance:r", "/C")
+    if ($Recursive) { $InheritanceArgs += "/T" }
+    & icacls.exe @InheritanceArgs | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo restringir la herencia de $Path." }
 }
 
 function Test-TcpPort {
