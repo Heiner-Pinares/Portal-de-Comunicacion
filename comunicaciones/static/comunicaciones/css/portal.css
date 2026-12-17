@@ -348,11 +348,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .volver { display: inline-flex; gap: 6px; color: var(--rojo); font-weight: 600; text-decoration: none; margin-bottom: 18px; }
 .caja { background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); padding: 22px; margin-bottom: 20px; }
 .caja h1 { margin-top: 12px; font-size: 26px; }
-.comunicado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--linea); }
-.comunicado__texto { font-size: 15px; line-height: 1.6; }
+.caja--comunicado { padding: 0; overflow: hidden; }
+.comunicado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+.comunicado--sin-flyer { grid-template-columns: 1fr; }
+.comunicado__contenido { min-width: 0; padding: 22px; }
+.comunicado__texto { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--linea); font-size: 15px; line-height: 1.6; }
 .comunicado__texto p + p { margin-top: 10px; }
-.comunicado__flyer { display: flex; width: 100%; min-width: 0; justify-content: center; }
-.comunicado__flyer img { display: block; width: 100%; height: auto; object-fit: contain; border-radius: 8px; border: 1px solid var(--linea); }
+.comunicado__flyer { display: flex; width: 100%; min-width: 0; align-items: flex-start; justify-content: center; border-left: 1px solid var(--linea); background: var(--blanco); }
+.comunicado__flyer img { display: block; width: 100%; height: auto; object-fit: contain; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
 .stat { background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); padding: 18px; }
 .stat small { font-size: 13px; font-weight: 500; color: var(--texto-2); }
@@ -385,6 +388,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   .tarjetas { grid-template-columns: repeat(2, 1fr); }
   .filtros, .stats { grid-template-columns: repeat(2, 1fr); }
   .mensaje-grid, .wa-grid, .comunicado { grid-template-columns: 1fr; }
+  .comunicado__flyer { border-top: 1px solid var(--linea); border-left: 0; }
 }
 @media (max-width: 680px) {
   .topbar, .pestanas { padding: 0 16px; }

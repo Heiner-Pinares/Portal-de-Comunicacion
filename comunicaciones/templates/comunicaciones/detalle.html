@@ -29,17 +29,19 @@
   })();
 </script>
 
-<section class="caja">
-  <div class="tarjeta__tags">
-    <span class="tag cat-{{ c.tipo.categoria }}">{{ c.tipo.tema }}</span>
-    {% if c.grupo_destinatarios_id %}<span class="tag tag--negro">{{ c.grupo_destinatarios.nombre }}</span>{% elif c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% endif %}
-    {% if c.urgente %}<span class="tag tag--urgente">Urgente</span>{% endif %}
-  </div>
-  <h1>{{ c.titulo }}</h1>
-  {% if c.subtitulo %}<p class="detalle__subtitulo">{{ c.subtitulo }}</p>{% endif %}
-  <p class="sub">{{ c.area.nombre }} · lanzada el {{ c.fecha|date:"j \d\e F \d\e Y, H:i" }} · por {{ c.medios_texto }} · lanzó {{ c.lanzado_por_nombre }}</p>
+<section class="caja caja--comunicado">
   <div class="comunicado {% if not c.flyer %}comunicado--sin-flyer{% endif %}">
-    <div class="comunicado__texto">{{ c.mensaje|linebreaks }}</div>
+    <div class="comunicado__contenido">
+      <div class="tarjeta__tags">
+        <span class="tag cat-{{ c.tipo.categoria }}">{{ c.tipo.tema }}</span>
+        {% if c.grupo_destinatarios_id %}<span class="tag tag--negro">{{ c.grupo_destinatarios.nombre }}</span>{% elif c.solo_jefaturas %}<span class="tag tag--negro">Solo jefaturas</span>{% endif %}
+        {% if c.urgente %}<span class="tag tag--urgente">Urgente</span>{% endif %}
+      </div>
+      <h1>{{ c.titulo }}</h1>
+      {% if c.subtitulo %}<p class="detalle__subtitulo">{{ c.subtitulo }}</p>{% endif %}
+      <p class="sub">{{ c.area.nombre }} · lanzada el {{ c.fecha|date:"j \d\e F \d\e Y, H:i" }} · por {{ c.medios_texto }} · lanzó {{ c.lanzado_por_nombre }}</p>
+      <div class="comunicado__texto">{{ c.mensaje|linebreaks }}</div>
+    </div>
     {% if c.flyer %}
     <div class="comunicado__flyer">
       <img src="{% url 'comunicaciones:archivo_flyer' c.pk %}" alt="Flyer de {{ c.titulo }}">
