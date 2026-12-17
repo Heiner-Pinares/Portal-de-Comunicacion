@@ -41,10 +41,9 @@
   <div class="comunicado {% if not c.flyer %}comunicado--sin-flyer{% endif %}">
     <div class="comunicado__texto">{{ c.mensaje|linebreaks }}</div>
     {% if c.flyer %}
-    <a class="comunicado__flyer" href="{% url 'comunicaciones:ver_flyer' c.pk %}" target="_blank" rel="noopener">
-      <img src="{{ c.flyer.url }}" alt="Flyer de {{ c.titulo }}">
-      <span>Ver flyer completo</span>
-    </a>
+    <div class="comunicado__flyer">
+      <img src="{% url 'comunicaciones:archivo_flyer' c.pk %}" alt="Flyer de {{ c.titulo }}">
+    </div>
     {% endif %}
   </div>
 </section>
@@ -81,7 +80,7 @@
       </tbody>
     </table>
   </div>
-  <p class="nota-tabla">Se cuenta una vez por persona cada vez que abre el comunicado desde el portal, el enlace del correo o el enlace del mensaje de WhatsApp. El nombre se pide una sola vez en cada navegador. La persona se reconoce por la IP fija de su laptop; si la IP no está registrada, se le pide elegir su nombre una vez. «Abrió el flyer» se marca al pulsar «Ver flyer completo»; el flyer adjunto en el correo no se puede rastrear.</p>
+  <p class="nota-tabla">Se cuenta una vez por persona cada vez que abre el comunicado desde el portal, el enlace del correo o el enlace del mensaje de WhatsApp. El nombre se pide una sola vez en cada navegador. La persona se reconoce por la IP fija de su laptop; si la IP no está registrada, se le pide elegir su nombre una vez. «Abrió el flyer» se marca al cargar esta comunicación, porque el flyer se muestra completo en la misma página; el flyer adjunto en el correo no se puede rastrear.</p>
 </section>
 
 {% if recepciones %}

@@ -61,7 +61,7 @@
   {% for c in comunicaciones %}
   <a class="tarjeta" href="{{ c.get_absolute_url }}">
     <div class="tarjeta__flyer flyer-{{ c.tipo.categoria }}">
-      {% if c.flyer %}<img src="{{ c.flyer.url }}" alt="Flyer de {{ c.titulo }}">{% else %}<span>Sin flyer</span>{% endif %}
+      {% if c.flyer %}<img src="{% url 'comunicaciones:archivo_flyer' c.pk %}" alt="Flyer de {{ c.titulo }}" loading="lazy">{% else %}<span>Sin flyer</span>{% endif %}
     </div>
     <div class="tarjeta__cuerpo">
       <div class="tarjeta__tags">

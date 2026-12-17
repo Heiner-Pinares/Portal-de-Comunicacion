@@ -348,11 +348,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .volver { display: inline-flex; gap: 6px; color: var(--rojo); font-weight: 600; text-decoration: none; margin-bottom: 18px; }
 .caja { background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); padding: 22px; margin-bottom: 20px; }
 .caja h1 { margin-top: 12px; font-size: 26px; }
-.comunicado { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 22px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--linea); }
-.comunicado--sin-flyer { grid-template-columns: 1fr; }
+.comunicado { display: block; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--linea); }
 .comunicado__texto { font-size: 15px; line-height: 1.6; }
 .comunicado__texto p + p { margin-top: 10px; }
-.comunicado img { width: 100%; border-radius: 8px; border: 1px solid var(--linea); }
+.comunicado__flyer { width: 100%; margin-top: 20px; }
+.comunicado__flyer img { display: block; width: 100%; height: auto; object-fit: contain; border-radius: 8px; border: 1px solid var(--linea); }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
 .stat { background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); padding: 18px; }
 .stat small { font-size: 13px; font-weight: 500; color: var(--texto-2); }
@@ -422,8 +422,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .quien-eres strong { font-size: 15px; }
 .quien-eres p { color: var(--azul-osc); font-size: 13.5px; margin-top: 2px; }
 .quien-eres input { width: 260px; flex: 0 1 260px; }
-.comunicado__flyer { display: block; text-decoration: none; }
-.comunicado__flyer span { display: block; text-align: center; margin-top: 8px; color: var(--rojo); font-weight: 600; font-size: 13.5px; }
 .texto-suave { color: var(--texto-2); }
 
 /* ---------- WhatsApp: copiar con formato ---------- */

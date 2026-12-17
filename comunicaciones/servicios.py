@@ -201,7 +201,9 @@ def marcar_visto(comunicacion, request):
 ORIGEN_POR_PARAMETRO = {"correo": Visualizacion.CORREO, "wa": Visualizacion.WHATSAPP, "landing": Visualizacion.LANDING}
 
 
-def registrar_vista(comunicacion, request, origen=Visualizacion.PORTAL, destinatario=None, flyer=False):
+def registrar_vista(
+    comunicacion, request, origen=Visualizacion.PORTAL, destinatario=None, flyer=False, contar_vista=True
+):
     """Suma una vista de este navegador. Quien lanzó la comunicación no cuenta."""
     visitante = getattr(request, "visitante", "")
     if not visitante or visitante == comunicacion.visitante_autor:
@@ -218,7 +220,7 @@ def registrar_vista(comunicacion, request, origen=Visualizacion.PORTAL, destinat
                       ip=getattr(request, "ip", None) or None),
     )
     if not creada:
-        if not flyer:
+        if contar_vista:
             vista.veces += 1
         vista.ultima = timezone.now()
         vista.abrio_flyer = vista.abrio_flyer or flyer

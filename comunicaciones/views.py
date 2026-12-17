@@ -1,4 +1,5 @@
 import json
+import mimetypes
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import quote
@@ -8,7 +9,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
-from django.http import HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.formats import date_format
@@ -80,6 +81,22 @@ def _descarga(contenido, tipo, nombre):
     resp = HttpResponse(contenido, content_type=tipo)
     resp["Content-Disposition"] = content_disposition_header(True, nombre)  # admite tildes en el nombre
     return resp
+
+
+def _respuesta_flyer(comunicacion):
+    """Entrega un flyer privado desde Django; Waitress no publica MEDIA_ROOT por sí solo."""
+    try:
+        archivo = comunicacion.flyer.open("rb")
+    except (FileNotFoundError, OSError, ValueError) as exc:
+        raise Http404("El archivo del flyer no está disponible en el servidor.") from exc
+    tipo = mimetypes.guess_type(comunicacion.flyer.name)[0] or "application/octet-stream"
+    respuesta = FileResponse(archivo, content_type=tipo)
+    respuesta["Content-Disposition"] = content_disposition_header(
+        False, Path(comunicacion.flyer.name).name
+    )
+    respuesta["Cache-Control"] = "private, max-age=3600"
+    respuesta["X-Content-Type-Options"] = "nosniff"
+    return respuesta
 
 
 # ------------------------------------------------------------------ Comunicar
@@ -312,7 +329,9 @@ def detalle(request, pk):
     if request.GET.get("r"):
         rec = Recepcion.objects.filter(comunicacion=c, token=request.GET["r"]).select_related("destinatario").first()
         destinatario = rec.destinatario if rec else None
-    servicios.registrar_vista(c, request, origen=origen, destinatario=destinatario)
+    # El flyer ahora se ve completo dentro de esta misma página, por lo que su
+    # carga equivale a abrirlo y no requiere un segundo botón de seguimiento.
+    servicios.registrar_vista(c, request, origen=origen, destinatario=destinatario, flyer=bool(c.flyer))
 
     es_autor = request.visitante == c.visitante_autor
     contexto = {
@@ -339,13 +358,20 @@ def detalle(request, pk):
 
 
 @login_required
+def archivo_flyer(request, pk):
+    """Sirve el contenido del flyer a usuarios que pueden ver la comunicación."""
+    c = get_object_or_404(_visibles(Comunicacion.objects.all(), request.user), pk=pk, flyer__gt="")
+    return _respuesta_flyer(c)
+
+
+@login_required
 def ver_flyer(request, pk):
-    """Abre el flyer y deja registrado que esta persona lo revisó."""
+    """Compatibilidad con enlaces anteriores: registra la apertura y entrega el archivo."""
     c = get_object_or_404(_visibles(Comunicacion.objects.all(), request.user), pk=pk)
     if not c.flyer:
         return redirect(c.get_absolute_url())
-    servicios.registrar_vista(c, request, flyer=True)
-    return redirect(c.flyer.url)
+    servicios.registrar_vista(c, request, flyer=True, contar_vista=False)
+    return _respuesta_flyer(c)
 
 
 @login_required
