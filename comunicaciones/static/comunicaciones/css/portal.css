@@ -348,10 +348,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .volver { display: inline-flex; gap: 6px; color: var(--rojo); font-weight: 600; text-decoration: none; margin-bottom: 18px; }
 .caja { background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); padding: 22px; margin-bottom: 20px; }
 .caja h1 { margin-top: 12px; font-size: 26px; }
-.comunicado { display: block; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--linea); }
+.comunicado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--linea); }
 .comunicado__texto { font-size: 15px; line-height: 1.6; }
 .comunicado__texto p + p { margin-top: 10px; }
-.comunicado__flyer { width: 100%; margin-top: 20px; }
+.comunicado__flyer { display: flex; width: 100%; min-width: 0; justify-content: center; }
 .comunicado__flyer img { display: block; width: 100%; height: auto; object-fit: contain; border-radius: 8px; border: 1px solid var(--linea); }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
 .stat { background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); padding: 18px; }
