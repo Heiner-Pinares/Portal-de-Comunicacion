@@ -8,6 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from . import servicios
 from .correo_corporativo import (
     CorreoCorporativoError,
     CorreoCorporativoService,
@@ -92,6 +93,25 @@ class CorreoCorporativoTests(TestCase):
         self.assertTrue(any("https://portal-gfac.claro.pe/historico/" in c for c in contenidos))
         self.assertTrue(any("PORTAL DE COMUNICACIONES" in c for c in contenidos))
         self.assertEqual(len(list(mensaje.iter_attachments())), 1)
+
+    def test_recordatorio_usa_sendmail_y_enlace_personal(self):
+        recepcion = self.comunicacion.recepciones.get(destinatario=self.directa)
+        mensaje, sobre = CorreoCorporativoService.construir_recordatorio(self.comunicacion, recepcion)
+        self.assertEqual(mensaje["To"], self.directa.correo)
+        self.assertEqual(sobre, [self.directa.correo])
+        self.assertIn(f"/c/{recepcion.token}/", mensaje.get_body(preferencelist=("plain",)).get_content())
+        self.assertEqual(len(list(mensaje.iter_attachments())), 0)
+        with patch.object(CorreoCorporativoService, "_enviar_sendmail", return_value=0) as enviar:
+            resultado = CorreoCorporativoService.enviar_recordatorio(self.comunicacion, recepcion)
+        self.assertTrue(resultado.aceptado)
+        enviar.assert_called_once()
+
+    def test_recordatorio_fallido_no_se_contabiliza(self):
+        error = CorreoCorporativoError("No disponible", codigo="SSH_INACCESIBLE")
+        with patch.object(CorreoCorporativoService, "enviar_recordatorio", side_effect=error):
+            enviados, fallidos = servicios.recordar_pendientes(self.comunicacion, None)
+        self.assertEqual((enviados, fallidos), (0, 2))
+        self.assertFalse(self.comunicacion.recepciones.filter(recordatorios__gt=0).exists())
 
     def test_normaliza_duplicados_y_no_repite_cc_en_para(self):
         self.assertEqual(

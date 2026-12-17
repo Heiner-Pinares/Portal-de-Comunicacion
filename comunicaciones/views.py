@@ -386,9 +386,22 @@ def recordar(request, pk):
     c = get_object_or_404(Comunicacion, pk=pk)
     if not _puede_ver_seguimiento(request.user, c):
         return redirect(c.get_absolute_url())
-    n = servicios.recordar_pendientes(c, request)
-    messages.success(request, f"Se envió el recordatorio a {n} persona{'s' if n != 1 else ''}." if n
-                     else "No hay pendientes con correo registrado.")
+    enviados, fallidos = servicios.recordar_pendientes(c, request)
+    if enviados and fallidos:
+        messages.warning(
+            request,
+            f"Sendmail aceptó {enviados} recordatorio{'s' if enviados != 1 else ''}; "
+            + (f"{fallidos} no pudieron enviarse." if fallidos != 1 else "1 no se pudo enviar."),
+        )
+    elif enviados:
+        messages.success(
+            request,
+            f"Sendmail aceptó el recordatorio para {enviados} persona{'s' if enviados != 1 else ''}.",
+        )
+    elif fallidos:
+        messages.error(request, "No se pudo enviar ningún recordatorio. Revisa el estado del correo corporativo.")
+    else:
+        messages.info(request, "No hay pendientes con correo registrado.")
     return redirect(c.get_absolute_url())
 
 

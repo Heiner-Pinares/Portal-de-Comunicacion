@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -123,9 +122,10 @@ class FlujoPortalTests(TestCase):
         rec.refresh_from_db()
         self.assertIsNotNone(rec.visto_en)
         self.assertEqual(c.recepciones.filter(visto_en__isnull=False).count(), 1)
-        mail.outbox.clear()
-        self.client.post(reverse("comunicaciones:recordar", args=[c.pk]))
-        self.assertEqual(len(mail.outbox), c.recepciones.count() - 1)
+        with patch("comunicaciones.servicios.CorreoCorporativoService.enviar_recordatorio") as enviar:
+            self.client.post(reverse("comunicaciones:recordar", args=[c.pk]))
+        self.assertEqual(enviar.call_count, c.recepciones.count() - 1)
+        self.assertEqual(c.recepciones.filter(recordatorios=1).count(), c.recepciones.count() - 1)
 
     def test_vistas_sin_login(self):
         flyer = SimpleUploadedFile("flyer.png", PNG, content_type="image/png")

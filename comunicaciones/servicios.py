@@ -12,7 +12,7 @@ from io import BytesIO
 from pathlib import Path
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives, get_connection
+from django.core.mail import EmailMultiAlternatives
 from django.db.models import Q
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -169,14 +169,26 @@ def recordar_pendientes(comunicacion, request):
     pendientes = list(comunicacion.recepciones.filter(visto_en__isnull=True, destinatario__correo__isnull=False)
                       .select_related("destinatario"))
     if not pendientes:
-        return 0
-    enviados = get_connection().send_messages([_correo(comunicacion, r, request, recordatorio=True) for r in pendientes]) or 0
-    ahora = timezone.now()
+        return 0, 0
+    enviados = 0
+    fallidos = 0
     for r in pendientes:
+        try:
+            CorreoCorporativoService.enviar_recordatorio(comunicacion, r)
+        except CorreoCorporativoError as exc:
+            fallidos += 1
+            log.warning(
+                "No se completo el recordatorio de la comunicacion %s para la recepcion %s: %s",
+                comunicacion.pk,
+                r.pk,
+                exc.codigo,
+            )
+            continue
         r.recordatorios += 1
-        r.ultimo_recordatorio = ahora
+        r.ultimo_recordatorio = timezone.now()
         r.save(update_fields=["recordatorios", "ultimo_recordatorio"])
-    return enviados
+        enviados += 1
+    return enviados, fallidos
 
 
 def marcar_visto(comunicacion, request):

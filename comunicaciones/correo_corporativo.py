@@ -197,6 +197,59 @@ class CorreoCorporativoService:
         return mensaje, [*para, *copia]
 
     @classmethod
+    def construir_recordatorio(
+        cls, comunicacion: Comunicacion, recepcion: Recepcion
+    ) -> tuple[EmailMessage, list[str]]:
+        """Construye un recordatorio individual con su enlace personal de seguimiento."""
+
+        remitente = cls._configuracion()
+        comunicacion = Comunicacion.objects.select_related("tipo", "area", "grupo_destinatarios").get(
+            pk=comunicacion.pk
+        )
+        recepcion = Recepcion.objects.select_related("destinatario").get(
+            pk=recepcion.pk, comunicacion=comunicacion
+        )
+        persona = recepcion.destinatario
+        if not persona.activo:
+            raise CorreoCorporativoError(
+                f"{persona.nombre} ya no esta activo.", codigo="DESTINATARIO_INACTIVO"
+            )
+        destinatarios = _normalizar_direcciones([persona.correo or ""])
+        enlace = urljoin(
+            settings.PORTAL_PUBLIC_URL.rstrip("/") + "/",
+            reverse("comunicaciones:abrir", args=[recepcion.token]).lstrip("/"),
+        )
+        contexto = {
+            "c": comunicacion,
+            "enlace": enlace,
+            "persona": persona,
+            "recordatorio": True,
+        }
+        html = render_to_string("comunicaciones/correo.html", contexto)
+        texto = (
+            f"{comunicacion.titulo}\n\n"
+            f"{comunicacion.mensaje}\n\n"
+            f"Ver el comunicado: {enlace}\n"
+        )
+        mensaje = EmailMessage(policy=SMTP)
+        mensaje["From"] = formataddr((settings.CORREO_REMITENTE_NOMBRE, remitente))
+        mensaje["To"] = destinatarios[0]
+        mensaje["Subject"] = f"Recordatorio: [GFAC] {comunicacion.titulo}"
+        mensaje["Date"] = formatdate(localtime=True)
+        mensaje["Message-ID"] = make_msgid(domain=remitente.rsplit("@", 1)[-1])
+        mensaje.set_content(texto)
+        mensaje.add_alternative(html, subtype="html")
+        return mensaje, destinatarios
+
+    @classmethod
+    def enviar_recordatorio(cls, comunicacion: Comunicacion, recepcion: Recepcion) -> ResultadoCorreo:
+        """Entrega el recordatorio por el mismo SSH/sendmail corporativo del envío inicial."""
+
+        mensaje, destinatarios = cls.construir_recordatorio(comunicacion, recepcion)
+        codigo = cls._enviar_sendmail(mensaje, destinatarios)
+        return ResultadoCorreo(aceptado=True, codigo_salida=codigo)
+
+    @classmethod
     def _enviar_sendmail(cls, mensaje: EmailMessage, destinatarios: list[str]) -> int:
         if not destinatarios:
             raise CorreoCorporativoError(
