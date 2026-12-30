@@ -12,10 +12,12 @@ class Medio(models.Model):
     LANDING = "LANDING"
     CORREO = "CORREO"
     WHATSAPP = "WHATSAPP"
+    TEAMS = "TEAMS"
     CODIGOS = [
         (LANDING, "Landing page (SharePoint)"),
         (CORREO, "Correo electrónico"),
         (WHATSAPP, "WhatsApp corporativo"),
+        (TEAMS, "Microsoft Teams"),
     ]
 
     codigo = models.CharField(max_length=20, choices=CODIGOS, unique=True)
@@ -329,7 +331,9 @@ class Visualizacion(models.Model):
     CORREO = "CORREO"
     WHATSAPP = "WHATSAPP"
     LANDING = "LANDING"
-    ORIGENES = [(PORTAL, "Portal"), (CORREO, "Correo"), (WHATSAPP, "WhatsApp"), (LANDING, "Landing")]
+    TEAMS = "TEAMS"
+    ORIGENES = [(PORTAL, "Portal"), (CORREO, "Correo"), (WHATSAPP, "WhatsApp"), (LANDING, "Landing"),
+                (TEAMS, "Teams")]
 
     comunicacion = models.ForeignKey(Comunicacion, on_delete=models.CASCADE, related_name="visualizaciones")
     visitante = models.CharField(max_length=36, help_text="Identificador anónimo del navegador (cookie)")

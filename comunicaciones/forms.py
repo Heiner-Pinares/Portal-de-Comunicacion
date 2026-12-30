@@ -2,6 +2,7 @@ from django import forms
 from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm
 
+from . import teams
 from .models import Area, Audiencia, Comunicacion, Destinatario, GrupoDestinatarios, Medio, TipoComunicacion
 
 
@@ -111,7 +112,7 @@ class NuevaComunicacionForm(forms.ModelForm):
         tipo, medios = datos.get("tipo"), datos.get("medios")
         if tipo and medios:
             permitidos = set(tipo.medios.values_list("pk", flat=True))
-            fuera = [m.nombre for m in medios if m.pk not in permitidos]
+            fuera = [m.nombre for m in medios if m.codigo != Medio.TEAMS and m.pk not in permitidos]
             if fuera:
                 self.add_error("medios", f"La matriz no permite {', '.join(fuera)} para «{tipo.tema}».")
             if not any(m.codigo == Medio.WHATSAPP for m in medios):
@@ -120,6 +121,9 @@ class NuevaComunicacionForm(forms.ModelForm):
                 self.add_error("flyer", "Para publicar en la Landing (SharePoint) sube el flyer en PNG o JPG.")
         usa_correo = bool(medios and any(m.codigo == Medio.CORREO for m in medios))
         grupo = datos.get("grupo_destinatarios")
+        if grupo and medios and any(m.codigo == Medio.TEAMS for m in medios):
+            if not teams.destino_del_grupo(grupo.pk):
+                self.add_error("medios", "El grupo elegido no tiene un canal o chat de Teams configurado.")
         seleccion_explicita = any(str(k).startswith("destino_") for k in self.data) if self.is_bound else False
         para, copia = [], []
         if usa_correo:

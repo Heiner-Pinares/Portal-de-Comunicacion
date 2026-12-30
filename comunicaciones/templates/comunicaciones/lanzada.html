@@ -22,6 +22,14 @@
     {% if e.medio.codigo == 'WHATSAPP' and e.estado != 'ENVIADO' %}
     <button type="button" class="btn btn--negro" id="copiar-wa">Copiar mensaje</button>
     {% endif %}
+    {% if e.medio.codigo == 'TEAMS' and e.estado == 'PENDIENTE' and e.fecha_envio %}
+    {% if request.user.is_staff or request.user.pk == c.lanzado_por_id %}
+    <form method="post" action="{% url 'comunicaciones:confirmar_teams' c.pk %}">
+      {% csrf_token %}
+      <button class="btn btn--suave" type="submit">Ya está publicado en Teams</button>
+    </form>
+    {% endif %}
+    {% endif %}
   </li>
   {% if e.medio.codigo == 'LANDING' and e.estado == 'PENDIENTE' and c.flyer %}
   <li class="pasos-sp" id="pasos-sp">

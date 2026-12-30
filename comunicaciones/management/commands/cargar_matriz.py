@@ -28,6 +28,7 @@ MEDIOS = [
     (Medio.LANDING, "Landing page (SharePoint)", "Landing", "Se publica como noticia en el muro de la landing de Facturación.", True),
     (Medio.CORREO, "Correo electrónico", "Correo", "Se envía automáticamente a las listas de la gerencia con el flyer.", True),
     (Medio.WHATSAPP, "WhatsApp corporativo", "WhatsApp", "Al lanzar, el mensaje queda listo para copiarlo con el formato de WhatsApp.", False),
+    (Medio.TEAMS, "Microsoft Teams", "Teams", "Publica una tarjeta en el canal o chat asignado al grupo.", True),
 ]
 
 L, C, W = Medio.LANDING, Medio.CORREO, Medio.WHATSAPP

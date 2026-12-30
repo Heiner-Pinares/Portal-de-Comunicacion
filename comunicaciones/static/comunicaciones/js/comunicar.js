@@ -3,6 +3,7 @@
   'use strict';
 
   var MATRIZ = JSON.parse(document.getElementById('matriz-data').textContent);
+  var DESTINOS_TEAMS = JSON.parse(document.getElementById('destinos-teams-data').textContent);
   var MAX_MB = 10;
   var MARCA_ENLACE = '[enlace al comunicado en la Landing Page]';
 
@@ -11,6 +12,7 @@
   var $$ = function (sel, raiz) { return Array.prototype.slice.call((raiz || document).querySelectorAll(sel)); };
 
   var tarjetasMedio = $$('.medio', form);
+  var tarjetaTeams = $('.medio[data-codigo="TEAMS"]', form);
   var pasoWa = $('#paso-whatsapp');
   var textoWa = form.elements.mensaje_whatsapp;
   var burbuja = $('#wa-burbuja');
@@ -145,6 +147,7 @@
     $('#ayuda-medios').hidden = Boolean(t);
 
     tarjetasMedio.forEach(function (tarjeta) {
+      if (tarjeta === tarjetaTeams) return;
       var check = tarjeta.querySelector('input');
       var ok = permitidos.indexOf(tarjeta.dataset.medio) !== -1;
       check.disabled = !ok;
@@ -335,7 +338,21 @@
   }
 
   /* ---------- Resumen y visibilidad ---------- */
+  function actualizarTeams() {
+    if (!tarjetaTeams) return;
+    var check = $('input', tarjetaTeams);
+    var destino = DESTINOS_TEAMS[grupoId()];
+    check.disabled = !tipoId() || !destino;
+    if (check.disabled) check.checked = false;
+    tarjetaTeams.classList.toggle('medio--off', check.disabled);
+    $('#destino-teams').textContent = destino ? 'Publica en «' + destino + '» al lanzar.' : '';
+    $('.medio__no', tarjetaTeams).textContent = !grupoId() ? 'Elige un grupo para ver su destino de Teams.'
+      : !destino ? 'Este grupo no tiene un canal o chat de Teams configurado.'
+      : 'Elige el tipo de comunicación para activar Teams.';
+  }
+
   function refrescar() {
+    actualizarTeams();
     tarjetasMedio.forEach(function (t) { t.classList.toggle('medio--marcado', t.querySelector('input').checked); });
     pasoWa.hidden = !waMarcado();
     var nombres = $$('input[name="medios"]:checked', form).map(function (c) { return c.dataset.largo; });
@@ -352,6 +369,7 @@
     r.addEventListener('change', function () { aplicarTipo(false); limpiar('#paso-tipo'); });
   });
   function alCambiarGrupo() {
+      if (tarjetaTeams) $('input', tarjetaTeams).checked = false;
       if (textoWa.value.trim()) {
         var nuevo = conEncabezado(textoWa.value);
         if (textoWa.value === ultimoTextoAuto) ultimoTextoAuto = nuevo;

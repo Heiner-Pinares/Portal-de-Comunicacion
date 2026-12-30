@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/ia/whatsapp/", vistas_ia.sugerir_whatsapp, name="sugerir_whatsapp_ia"),
     path("lanzada/<int:pk>/", views.lanzada, name="lanzada"),
     path("lanzada/<int:pk>/whatsapp/", views.marcar_whatsapp, name="marcar_whatsapp"),
+    path("lanzada/<int:pk>/teams/", views.confirmar_teams, name="confirmar_teams"),
     path("lanzada/<int:pk>/sharepoint/", views.marcar_landing, name="marcar_landing"),
     path("lanzada/<int:pk>/sharepoint/archivo/", views.archivo_sharepoint, name="archivo_sharepoint"),
     # Pestaña 2 · Histórico

@@ -299,6 +299,12 @@ CORREO_REMITENTE_NOMBRE = os.environ.get(
 CORREO_REMITENTE_EMAIL = os.environ.get("CORREO_REMITENTE_EMAIL", "").strip()
 PORTAL_PUBLIC_URL = os.environ.get("PORTAL_PUBLIC_URL", "").strip()
 
+# Un archivo protegido por grupo. En Windows se usa la carpeta del portal publicado.
+TEAMS_CONFIG_DIR = os.environ.get("TEAMS_CONFIG_DIR") or (
+    Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "PortalComunicacionesGFAC" / "secrets"
+    if os.name == "nt" else BASE_DIR / "secrets"
+)
+
 # Respaldo de la cabecera de la matriz si todavía no se importó el Excel oficial
 MATRIZ_CODIGO = "GFAC-MAT-003"
 MATRIZ_VERSION = "Versión 2.0 · 19/08/2026"

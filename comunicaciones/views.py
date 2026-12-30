@@ -16,7 +16,7 @@ from django.utils.formats import date_format
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_POST
 
-from . import exportar, servicios
+from . import exportar, servicios, teams
 from .forms import NuevaComunicacionForm, tipos_del_portal
 from .middleware import COOKIE_NOMBRE, UN_ANIO, nombre_de_cuenta
 from .models import (Area, Audiencia, Comunicacion, DatosMatriz, Destinatario, Envio, GrupoDestinatarios, Medio, Recepcion,
@@ -148,6 +148,16 @@ def comunicar(request):
 
     tipos = list(tipos_del_portal())
     grupos = [(etiqueta, [t for t in tipos if t.categoria == cod]) for cod, etiqueta in TipoComunicacion.CATEGORIAS]
+    grupos_destinatarios = list(
+        GrupoDestinatarios.objects.filter(activo=True).prefetch_related("miembros").annotate(
+            total_miembros=Count("miembros", filter=Q(miembros__activo=True), distinct=True)
+        )
+    )
+    destinos_teams = {}
+    for grupo in grupos_destinatarios:
+        destino = teams.destino_del_grupo(grupo.pk)
+        if destino:
+            destinos_teams[grupo.pk] = destino[0]
     return render(request, "comunicaciones/comunicar.html", {
         "seccion": "comunicar",
         "form": form,
@@ -156,9 +166,8 @@ def comunicar(request):
         "matriz": _matriz_para_js(),
         "tipo_elegido": str(form["tipo"].value() or ""),
         "grupo_elegido": str(form["grupo_destinatarios"].value() or ""),
-        "grupos_destinatarios": GrupoDestinatarios.objects.filter(activo=True).prefetch_related("miembros").annotate(
-            total_miembros=Count("miembros", filter=Q(miembros__activo=True), distinct=True)
-        ),
+        "grupos_destinatarios": grupos_destinatarios,
+        "destinos_teams": destinos_teams,
         "puede_administrar_grupos": _puede_administrar_grupos(request.user),
         "medios_elegidos": [str(v) for v in (form["medios"].value() or [])],
         "paleta": settings.PALETA_DIFUSION,
@@ -271,6 +280,19 @@ def marcar_whatsapp(request, pk):
     return redirect("comunicaciones:lanzada", pk=pk)
 
 
+@login_required
+@require_POST
+def confirmar_teams(request, pk):
+    comunicaciones = Comunicacion.objects.all()
+    if not request.user.is_staff:
+        comunicaciones = comunicaciones.filter(lanzado_por=request.user)
+    comunicacion = get_object_or_404(comunicaciones, pk=pk)
+    comunicacion.envios.filter(
+        medio__codigo=Medio.TEAMS, estado=Envio.PENDIENTE, fecha_envio__isnull=False,
+    ).update(estado=Envio.ENVIADO, detalle="Publicación verificada en Teams")
+    return redirect("comunicaciones:lanzada", pk=pk)
+
+
 # ------------------------------------------------------------------ Histórico
 def _filtrar_historico(request):
     qs = _visibles(_comunicaciones(), request.user)
@@ -352,7 +374,8 @@ def detalle(request, pk):
             "recepciones": recepciones,
             "stats": {"destinatarios": len(recepciones), "recibieron": sum(1 for r in recepciones if r.recibido),
                       "vieron": vieron, "pendientes": len(recepciones) - vieron,
-                      "pendientes_correo": sum(1 for r in recepciones if not r.visto_en and r.destinatario.correo)},
+                      "pendientes_correo": sum(1 for r in recepciones if not r.visto_en and r.destinatario.correo
+                                               and r.recibio_por != "Teams")},
         })
     return render(request, "comunicaciones/detalle.html", contexto)
 

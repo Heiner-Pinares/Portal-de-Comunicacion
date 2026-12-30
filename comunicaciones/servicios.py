@@ -18,6 +18,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.formats import date_format
 
+from . import teams
 from .correo_corporativo import CorreoCorporativoError, CorreoCorporativoService, ROL_CC, ROL_PARA
 from .models import Audiencia, Destinatario, Envio, Medio, Recepcion, Visualizacion
 
@@ -132,7 +133,11 @@ def lanzar(comunicacion, medios, request, destinatarios_para=None, destinatarios
             for d in copia
         )
     else:
-        recibio_por = "Landing" if Medio.LANDING in codigos else "WhatsApp"
+        recibio_por = "Teams"
+        if Medio.LANDING in codigos:
+            recibio_por = "Landing"
+        elif Medio.WHATSAPP in codigos:
+            recibio_por = "WhatsApp"
         recepciones = [
             Recepcion.objects.create(comunicacion=comunicacion, destinatario=d, recibio_por=recibio_por)
             for d in destinatarios_de(comunicacion)
@@ -156,6 +161,16 @@ def lanzar(comunicacion, medios, request, destinatarios_para=None, destinatarios
                 continue
             elif medio.codigo == Medio.WHATSAPP:
                 envio.detalle = "Mensaje listo para copiar y pegar en el grupo"
+            elif medio.codigo == Medio.TEAMS:
+                try:
+                    destino = teams.publicar(comunicacion)
+                except teams.TeamsError as exc:
+                    envio.estado = Envio.PENDIENTE if exc.incierto else Envio.ERROR
+                    envio.detalle = str(exc)
+                    log.warning("Comunicacion %s, Teams: %s", comunicacion.pk, envio.detalle)
+                else:
+                    envio.detalle = f"Flujo aceptado para «{destino}». Verifica la publicación en Teams."
+                    envio.fecha_envio = timezone.now()
             if envio.estado == Envio.ENVIADO:
                 envio.fecha_envio = timezone.now()
         except Exception as exc:  # si un medio falla, los demás siguen
@@ -167,6 +182,7 @@ def lanzar(comunicacion, medios, request, destinatarios_para=None, destinatarios
 
 def recordar_pendientes(comunicacion, request):
     pendientes = list(comunicacion.recepciones.filter(visto_en__isnull=True, destinatario__correo__isnull=False)
+                      .exclude(recibio_por="Teams")
                       .select_related("destinatario"))
     if not pendientes:
         return 0, 0
@@ -198,7 +214,10 @@ def marcar_visto(comunicacion, request):
         comunicacion.recepciones.filter(destinatario=destinatario, visto_en__isnull=True).update(visto_en=timezone.now())
 
 
-ORIGEN_POR_PARAMETRO = {"correo": Visualizacion.CORREO, "wa": Visualizacion.WHATSAPP, "landing": Visualizacion.LANDING}
+ORIGEN_POR_PARAMETRO = {
+    "correo": Visualizacion.CORREO, "wa": Visualizacion.WHATSAPP,
+    "landing": Visualizacion.LANDING, "teams": Visualizacion.TEAMS,
+}
 
 
 def registrar_vista(

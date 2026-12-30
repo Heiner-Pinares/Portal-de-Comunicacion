@@ -126,10 +126,11 @@
       {% for m in medios %}
       <label class="medio" data-medio="{{ m.pk }}" data-codigo="{{ m.codigo }}">
         <input type="checkbox" name="medios" value="{{ m.pk }}" data-nombre="{{ m.nombre_corto }}" data-largo="{{ m.nombre }}"
+               {% if m.codigo == 'TEAMS' %}disabled{% endif %}
                {% if m.pk|stringformat:"s" in medios_elegidos %}checked{% endif %}>
         <span class="medio__titulo"><span class="medio__check" aria-hidden="true"></span>{{ m.nombre }}</span>
-        <small>{{ m.descripcion }}</small>
-        <em class="medio__no">La matriz no lo usa para este tipo</em>
+        <small{% if m.codigo == 'TEAMS' %} id="destino-teams"{% endif %}>{{ m.descripcion }}</small>
+        <em class="medio__no">{% if m.codigo == 'TEAMS' %}Elige un grupo con Teams configurado{% else %}La matriz no lo usa para este tipo{% endif %}</em>
       </label>
       {% endfor %}
     </div>
@@ -280,6 +281,7 @@
   </div>
 </form>
 {{ matriz|json_script:"matriz-data" }}
+{{ destinos_teams|json_script:"destinos-teams-data" }}
 {% endblock %}
 
 {% block scripts %}<script src="{% static 'comunicaciones/js/comunicar.js' %}?v={{ v }}"></script>{% endblock %}

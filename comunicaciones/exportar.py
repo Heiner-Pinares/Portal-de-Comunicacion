@@ -55,6 +55,8 @@ def libro_historico(comunicaciones):
     def estado_medio(c, codigo):
         for e in c.envios.all():
             if e.medio.codigo == codigo:
+                if codigo == "TEAMS" and e.estado == "PENDIENTE":
+                    return e.detalle
                 return f"{e.get_estado_display()} {_fecha(e.fecha_envio)}".strip()
         return "No aplica"
 
@@ -62,14 +64,14 @@ def libro_historico(comunicaciones):
         (c.pk, _fecha(c.fecha), c.tipo.get_categoria_display(), c.tipo.tema, c.audiencia_texto,
          c.titulo + (f" · {c.subtitulo}" if c.subtitulo else ""),
          c.mensaje, c.area.nombre, c.lanzado_por_nombre, estado_medio(c, "LANDING"), estado_medio(c, "CORREO"),
-         estado_medio(c, "WHATSAPP"), c.personas, c.vieron_flyer if c.flyer else "Sin flyer")
+         estado_medio(c, "WHATSAPP"), estado_medio(c, "TEAMS"), c.personas, c.vieron_flyer if c.flyer else "Sin flyer")
         for c in comunicaciones
     ]
     wb = Workbook()
     _hoja(wb, "Histórico de comunicaciones", "Gerencia de Facturación a Clientes · requisito 7.4 ISO 9001",
           ["N.º", "Fecha y hora", "Categoría", "Tipo", "Para", "Título", "Mensaje", "Área que comunica", "Lanzó",
-           "Landing", "Correo", "WhatsApp", "Personas que lo vieron", "Abrieron el flyer"],
-          filas, [6, 17, 22, 32, 16, 40, 60, 28, 22, 20, 20, 20, 14, 14], envolver=(7,))
+           "Landing", "Correo", "WhatsApp", "Teams", "Personas que lo vieron", "Abrieron el flyer"],
+          filas, [6, 17, 22, 32, 16, 40, 60, 28, 22, 20, 20, 20, 36, 14, 14], envolver=(7, 13))
     return _bytes(wb)
 
 

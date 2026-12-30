@@ -325,6 +325,22 @@ Para correr las pruebas: `python manage.py test comunicaciones`.
 * **Plantilla de flyer:** se descarga en PowerPoint en blanco o con el título, el mes y el cuerpo ya escritos. Es opcional, se puede subir ese flyer exportado como imagen o uno propio.
 * **Colores sugeridos:** rojo #D52C21, azul #109ADA, amarillo #FECA00, rosado #FF67B9, negro y blanco. Un clic copia el código.
 
+## Enviar a Microsoft Teams con Flujos de trabajo
+
+En **Comunicar → Medios**, Microsoft Teams se puede elegir cuando el grupo tiene asignado un canal o chat. El portal publica una tarjeta con el título, un extracto del comunicado y el enlace al detalle, donde se ve el flyer.
+
+1. En Teams, abre **Flujos de trabajo** desde el canal o chat de destino. Elige la plantilla que publica en un canal o chat cuando se recibe una solicitud de webhook. Selecciona el destino, usa **Cualquiera/Anyone** en el desencadenador para que el servidor se autentique con la URL firmada, guarda y copia la URL. Sigue la [guía de Microsoft](https://support.microsoft.com/en-gb/workflows/send-messages-in-teams-using-incoming-webhooks?nochrome=true).
+2. En el panel de administración del portal, abre **Grupos de destinatarios** y selecciona el grupo. Su ID está en la dirección de edición, por ejemplo `/grupodestinatarios/12/change/` indica el ID `12`. Usa un canal o chat cuya audiencia corresponda a ese grupo.
+3. En PowerShell como administrador, desde la carpeta del portal, ejecuta el siguiente comando con el ID real y el nombre visible del destino. Pega la URL únicamente en la solicitud oculta del script. Puedes repetirlo con otros grupos o con una nueva URL para el mismo grupo.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\configurar_teams_windows.ps1" -GrupoId 12 -Destino "GFAC / Comunicaciones"
+```
+
+4. Lanza un comunicado de prueba seleccionando **Microsoft Teams**. Si Power Automate acepta la solicitud, abre el canal o chat y comprueba que llegó la tarjeta. Al pulsar **Ya está publicado en Teams** en el portal, queda registrada la confirmación. Si el flujo aceptó la solicitud pero la tarjeta no apareció, revisa el historial de ejecuciones antes de repetir el envío.
+
+Para actualizar una instalación existente, carga su configuración persistente de Windows antes de ejecutar `manage.py migrate` y `manage.py collectstatic --noinput`. Luego ejecuta `portal.cmd restart`.
+
 ## Biblioteca de SharePoint (landing)
 
 **Sin configurar nada (modo manual):** al lanzar, la pantalla «Comunicación lanzada» muestra tres pasos para la landing: «Descargar archivo» (el flyer con el nombre `AAAA-MM-DD Tipo - Título`), «Abrir carpeta de SharePoint» (Soporte › 7.4 Comunicación › Divulgación del Portal de Comunicaciones, se cambia con `SHAREPOINT_CARPETA_URL`) y «Ya lo subí», que la marca como publicada.
