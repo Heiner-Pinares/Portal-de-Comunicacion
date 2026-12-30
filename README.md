@@ -327,7 +327,7 @@ Para correr las pruebas: `python manage.py test comunicaciones`.
 
 ## Enviar a Microsoft Teams con Flujos de trabajo
 
-En **Comunicar → Medios**, Microsoft Teams se puede elegir cuando el grupo tiene asignado un canal o chat. El portal publica una tarjeta con el título, un extracto del comunicado y el enlace al detalle, donde se ve el flyer.
+En **Comunicar → Medios**, Microsoft Teams se puede elegir cuando el grupo tiene asignado un canal o chat. La tarjeta muestra el título, el mensaje y, si se adjuntó, una copia del flyer ajustada al tamaño de Teams. **Ver comunicado** abre el detalle con el flyer original.
 
 1. En Teams, abre **Flujos de trabajo** desde el canal o chat de destino. Elige la plantilla que publica en un canal o chat cuando se recibe una solicitud de webhook. Selecciona el destino, usa **Cualquiera/Anyone** en el desencadenador para que el servidor se autentique con la URL firmada, guarda y copia la URL. Sigue la [guía de Microsoft](https://support.microsoft.com/en-gb/workflows/send-messages-in-teams-using-incoming-webhooks?nochrome=true).
 2. En el panel de administración del portal, abre **Grupos de destinatarios** y selecciona el grupo. Su ID está en la dirección de edición, por ejemplo `/grupodestinatarios/12/change/` indica el ID `12`. Usa un canal o chat cuya audiencia corresponda a ese grupo.

@@ -1,15 +1,20 @@
 import json
+from base64 import b64decode
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 
 from .models import Area, Comunicacion, Destinatario, Envio, GrupoDestinatarios, Medio, TipoComunicacion, Visualizacion
+from .teams import MAX_BYTES_SOLICITUD
 
 
 @override_settings(PORTAL_ACCESO="login", PORTAL_ACCESO_LIBRE=False, PORTAL_PUBLIC_URL="http://portal.test:8007")
@@ -33,7 +38,7 @@ class TeamsTests(TestCase):
     def setUp(self):
         self.client.force_login(self.autor)
         carpeta = self.enterContext(TemporaryDirectory())
-        self.enterContext(override_settings(TEAMS_CONFIG_DIR=carpeta))
+        self.enterContext(override_settings(TEAMS_CONFIG_DIR=carpeta, MEDIA_ROOT=Path(carpeta) / "media"))
         self.config = Path(carpeta) / f"teams_grupo_{self.grupo.pk}.json"
 
     def configurar(self):
@@ -41,10 +46,11 @@ class TeamsTests(TestCase):
             json.dumps({"destino": "GFAC / Comunicaciones", "url": self.webhook}), encoding="utf-8",
         )
 
-    def lanzar(self):
+    def lanzar(self, **campos):
         return self.client.post(reverse("comunicaciones:comunicar"), {
             "tipo": self.tipo.pk, "grupo_destinatarios": self.grupo.pk, "area": self.area.pk,
             "titulo": "Mantenimiento", "mensaje": "Detalle del anuncio", "medios": [self.teams.pk],
+            **campos,
         })
 
     @patch("comunicaciones.teams.build_opener")
@@ -70,7 +76,7 @@ class TeamsTests(TestCase):
         contenido = json.loads(peticion.data)
         self.assertEqual(contenido["type"], "message")
         tarjeta = contenido["attachments"][0]["content"]
-        self.assertEqual(tarjeta["body"][1]["text"], c.titulo)
+        self.assertEqual([bloque["text"] for bloque in tarjeta["body"]], [c.titulo, c.mensaje])
         enlace = c.get_absolute_url() + "?o=teams"
         self.assertEqual(tarjeta["actions"][0]["url"], "http://portal.test:8007" + enlace)
         confirmar = reverse("comunicaciones:confirmar_teams", args=[c.pk])
@@ -83,6 +89,41 @@ class TeamsTests(TestCase):
         self.assertEqual(self.client.post(confirmar).status_code, 302)
         envio.refresh_from_db()
         self.assertEqual(envio.estado, Envio.ENVIADO)
+
+    @patch("comunicaciones.teams.build_opener")
+    def test_envia_flyer_dentro_de_la_tarjeta_y_conserva_el_original(self, opener):
+        self.configurar()
+        with BytesIO() as archivo:
+            Image.effect_noise((900, 1200), 90).save(archivo, format="PNG")
+            original = archivo.getvalue()
+        self.assertGreater(len(original), MAX_BYTES_SOLICITUD)
+        cliente_http = opener.return_value
+        cliente_http.open.return_value.__enter__.return_value.status = 202
+        self.lanzar(flyer=SimpleUploadedFile("flyer.png", original, content_type="image/png"))
+
+        envio = Envio.objects.get(medio=self.teams)
+        self.assertIsNotNone(envio.fecha_envio)
+        with envio.comunicacion.flyer.open("rb") as guardado:
+            self.assertEqual(guardado.read(), original)
+        payload = cliente_http.open.call_args.args[0].data
+        self.assertLessEqual(len(payload), MAX_BYTES_SOLICITUD)
+        cuerpo = json.loads(payload)["attachments"][0]["content"]["body"]
+        self.assertEqual([bloque["type"] for bloque in cuerpo], ["TextBlock", "TextBlock", "Image"])
+        prefijo, datos = cuerpo[2]["url"].split(",", 1)
+        self.assertEqual(prefijo, "data:image/jpeg;base64")
+        with Image.open(BytesIO(b64decode(datos, validate=True))) as imagen:
+            imagen.load()
+            self.assertEqual(imagen.format, "JPEG")
+            self.assertAlmostEqual(imagen.width / imagen.height, 900 / 1200, delta=0.01)
+
+    @patch("comunicaciones.teams.build_opener")
+    def test_flyer_corrupto_reporta_error_sin_enviar_la_tarjeta_incompleta(self, opener):
+        self.configurar()
+        self.lanzar(flyer=SimpleUploadedFile("flyer.png", b"\x89PNG\r\n\x1a\n", content_type="image/png"))
+        envio = Envio.objects.get(medio=self.teams)
+        self.assertEqual(envio.estado, Envio.ERROR)
+        self.assertIn("No se pudo leer el flyer para Teams", envio.detalle)
+        opener.assert_not_called()
 
     @patch("comunicaciones.teams.build_opener")
     def test_envio_rechazado_sin_mostrar_el_secreto(self, opener):
