@@ -59,7 +59,8 @@
 {% elif vista == 'tarjetas' %}
 <div class="tarjetas">
   {% for c in comunicaciones %}
-  <a class="tarjeta" href="{{ c.get_absolute_url }}">
+  <article class="tarjeta">
+  <a class="tarjeta__enlace" href="{{ c.get_absolute_url }}">
     <div class="tarjeta__flyer flyer-{{ c.tipo.categoria }}">
       {% if c.flyer %}<img src="{% url 'comunicaciones:archivo_flyer' c.pk %}" alt="Flyer de {{ c.titulo }}" loading="lazy">{% else %}<span>Sin flyer</span>{% endif %}
     </div>
@@ -77,12 +78,18 @@
       </div>
     </div>
   </a>
+  {% if puede_borrar %}
+  <div class="tarjeta__acciones">
+    <a class="btn btn--suave btn--chico btn--peligro" href="{% url 'comunicaciones:borrar_comunicacion' c.pk %}" aria-label="Borrar {{ c.titulo }}">Borrar</a>
+  </div>
+  {% endif %}
+  </article>
   {% endfor %}
 </div>
 {% else %}
 <div class="tabla-caja">
   <table class="tabla">
-    <thead><tr><th>Fecha</th><th>Tipo</th><th>Título</th><th>Para</th><th>Comunica</th><th>Medios</th><th>Lo vieron</th><th>Flyer</th><th>Estado</th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Tipo</th><th>Título</th><th>Para</th><th>Comunica</th><th>Medios</th><th>Lo vieron</th><th>Flyer</th><th>Estado</th>{% if puede_borrar %}<th>Acciones</th>{% endif %}</tr></thead>
     <tbody>
       {% for c in comunicaciones %}
       <tr>
@@ -95,6 +102,9 @@
         <td class="nowrap">{{ c.personas }} persona{{ c.personas|pluralize }}</td>
         <td class="nowrap">{% if c.flyer %}{{ c.vieron_flyer }} lo abri{{ c.vieron_flyer|pluralize:"ó,eron" }}{% else %}·{% endif %}</td>
         <td>{% if c.envios_pend == 0 %}<span class="estado estado--ok">Completa</span>{% else %}<a class="estado estado--pend" href="{% url 'comunicaciones:lanzada' c.pk %}" title="Falta enviar por WhatsApp">Pendiente</a>{% endif %}</td>
+        {% if puede_borrar %}
+        <td><a class="btn btn--suave btn--chico btn--peligro" href="{% url 'comunicaciones:borrar_comunicacion' c.pk %}" aria-label="Borrar {{ c.titulo }}">Borrar</a></td>
+        {% endif %}
       </tr>
       {% endfor %}
     </tbody>

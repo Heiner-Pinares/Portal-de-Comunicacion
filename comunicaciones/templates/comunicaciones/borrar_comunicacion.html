@@ -1,0 +1,15 @@
+{% extends "comunicaciones/base.html" %}
+{% block titulo %}Borrar comunicación{% endblock %}
+{% block pagina_clase %}pagina--centro{% endblock %}
+{% block contenido %}
+<section class="caja">
+  <h1>¿Borrar esta comunicación?</h1>
+  <p class="sub">«{{ c.titulo }}» · {{ c.fecha|date:"d/m/Y H:i" }}</p>
+  <p>La comunicación desaparecerá del Histórico y sus enlaces al portal quedarán inactivos. Una cuenta administradora puede restaurarla con su seguimiento.</p>
+  <form class="acciones-centro" method="post">
+    {% csrf_token %}
+    <a class="btn btn--secundario" href="{% url 'comunicaciones:historico' %}">Cancelar</a>
+    <button class="btn btn--primario" type="submit">Borrar del Histórico</button>
+  </form>
+</section>
+{% endblock %}

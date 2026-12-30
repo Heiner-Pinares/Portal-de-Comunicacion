@@ -100,12 +100,21 @@ class VisualizacionInline(admin.TabularInline):
 
 @admin.register(Comunicacion)
 class ComunicacionAdmin(admin.ModelAdmin):
-    list_display = ("titulo", "tipo", "grupo_destinatarios", "area", "lanzado_por_nombre", "fecha", "urgente")
-    list_filter = ("tipo__categoria", "grupo_destinatarios", "area", "urgente")
+    list_display = ("titulo", "tipo", "grupo_destinatarios", "area", "lanzado_por_nombre", "fecha", "urgente", "borrada_en")
+    list_filter = ("tipo__categoria", "grupo_destinatarios", "area", "urgente", ("borrada_en", admin.EmptyFieldListFilter))
     search_fields = ("titulo", "mensaje")
     date_hierarchy = "fecha"
     inlines = [EnvioInline, VisualizacionInline, RecepcionInline]
-    readonly_fields = ("fecha", "lanzado_por", "lanzado_por_nombre")
+    readonly_fields = ("fecha", "lanzado_por", "lanzado_por_nombre", "borrada_en", "borrada_por")
+    actions = ("restaurar_comunicaciones",)
+
+    @admin.action(permissions=["change"], description="Restaurar en el Histórico")
+    def restaurar_comunicaciones(self, request, queryset):
+        total = queryset.filter(borrada_en__isnull=False).update(borrada_en=None, borrada_por=None)
+        if total == 1:
+            self.message_user(request, "Se restauró una comunicación en el Histórico.")
+        elif total:
+            self.message_user(request, f"Se restauraron {total} comunicaciones en el Histórico.")
 
 
 @admin.register(DatosMatriz)

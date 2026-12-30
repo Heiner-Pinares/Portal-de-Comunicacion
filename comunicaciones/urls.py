@@ -19,6 +19,7 @@ urlpatterns = [
     path("historico/", views.historico, name="historico"),
     path("historico/exportar/", views.exportar_historico, name="exportar_historico"),
     path("historico/<int:pk>/", views.detalle, name="detalle"),
+    path("historico/<int:pk>/borrar/", views.borrar_comunicacion, name="borrar_comunicacion"),
     path("historico/<int:pk>/recordar/", views.recordar, name="recordar"),
     path("historico/<int:pk>/flyer/archivo/", views.archivo_flyer, name="archivo_flyer"),
     path("historico/<int:pk>/flyer/", views.ver_flyer, name="ver_flyer"),

@@ -253,7 +253,7 @@ def registrar_vista(
 
 def asignar_nombre(request, nombre, persona=None):
     """Pone nombre (y persona) a las vistas anónimas que ya hizo este navegador o esta IP."""
-    anonimas = Visualizacion.objects.filter(nombre="")
+    anonimas = Visualizacion.objects.filter(nombre="", comunicacion__borrada_en__isnull=True)
     filtro = Q(visitante=request.visitante)
     if getattr(request, "ip", "") and request.ip not in settings.PORTAL_IPS_LOCALES:
         filtro |= Q(ip=request.ip)

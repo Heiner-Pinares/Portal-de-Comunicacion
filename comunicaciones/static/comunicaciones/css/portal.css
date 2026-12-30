@@ -315,6 +315,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .tarjetas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .tarjeta { display: flex; flex-direction: column; background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); overflow: hidden; text-decoration: none; transition: box-shadow .15s, transform .15s; }
 .tarjeta:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, .07); transform: translateY(-1px); }
+.tarjeta__enlace { display: flex; flex: 1; flex-direction: column; text-decoration: none; }
+.tarjeta__acciones { display: flex; justify-content: flex-end; padding: 0 18px 14px; }
 .tarjeta__flyer { height: 140px; display: grid; place-items: center; color: var(--texto-2); font-size: 13px; overflow: hidden; }
 .tarjeta__flyer img { width: 100%; height: 100%; object-fit: cover; }
 .tarjeta__cuerpo { padding: 16px 18px 16px; display: flex; flex-direction: column; flex: 1; }

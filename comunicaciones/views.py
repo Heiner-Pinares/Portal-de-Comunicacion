@@ -14,11 +14,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.http import content_disposition_header
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_http_methods
 
 from . import exportar, servicios, teams
 from .forms import NuevaComunicacionForm, tipos_del_portal
-from .middleware import COOKIE_NOMBRE, UN_ANIO, nombre_de_cuenta
+from .middleware import COOKIE_NOMBRE, UN_ANIO, es_generico, nombre_de_cuenta
 from .models import (Area, Audiencia, Comunicacion, DatosMatriz, Destinatario, Envio, GrupoDestinatarios, Medio, Recepcion,
                      TipoComunicacion, Visualizacion)
 from .vistas_ia import _puede_usar as puede_usar_ia
@@ -30,7 +30,7 @@ PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentatio
 # ------------------------------------------------------------------ utilidades
 def _comunicaciones():
     return (
-        Comunicacion.objects.select_related("tipo", "area", "grupo_destinatarios")
+        Comunicacion.objects.vigentes().select_related("tipo", "area", "grupo_destinatarios")
         .prefetch_related(Prefetch("envios", queryset=Envio.objects.select_related("medio")))
         .annotate(
             total_dest=Count("recepciones", distinct=True),
@@ -65,6 +65,10 @@ def _puede_ver_seguimiento(user, c):
     if c.grupo_destinatarios_id:
         return user.is_staff or c.lanzado_por_id == user.pk
     return user.is_staff or _es_jefatura(user) or c.lanzado_por_id == user.pk
+
+
+def _puede_borrar_comunicaciones(user):
+    return user.is_superuser and not es_generico(user)
 
 
 def _puede_administrar_grupos(user):
@@ -254,7 +258,8 @@ def archivo_sharepoint(request, pk):
 @login_required
 @require_POST
 def marcar_landing(request, pk):
-    envio = get_object_or_404(Envio, comunicacion_id=pk, medio__codigo=Medio.LANDING)
+    envio = get_object_or_404(Envio, comunicacion_id=pk, medio__codigo=Medio.LANDING,
+                             comunicacion__borrada_en__isnull=True)
     if envio.estado != Envio.ENVIADO:
         envio.estado = Envio.ENVIADO
         envio.fecha_envio = timezone.now()
@@ -269,7 +274,8 @@ def marcar_landing(request, pk):
 @login_required
 @require_POST
 def marcar_whatsapp(request, pk):
-    envio = get_object_or_404(Envio, comunicacion_id=pk, medio__codigo=Medio.WHATSAPP)
+    envio = get_object_or_404(Envio, comunicacion_id=pk, medio__codigo=Medio.WHATSAPP,
+                             comunicacion__borrada_en__isnull=True)
     if envio.estado != Envio.ENVIADO:
         envio.estado = Envio.ENVIADO
         envio.fecha_envio = timezone.now()
@@ -283,7 +289,7 @@ def marcar_whatsapp(request, pk):
 @login_required
 @require_POST
 def confirmar_teams(request, pk):
-    comunicaciones = Comunicacion.objects.all()
+    comunicaciones = Comunicacion.objects.vigentes()
     if not request.user.is_staff:
         comunicaciones = comunicaciones.filter(lanzado_por=request.user)
     comunicacion = get_object_or_404(comunicaciones, pk=pk)
@@ -318,13 +324,15 @@ def _filtrar_historico(request):
 @login_required
 def historico(request):
     qs, f = _filtrar_historico(request)
+    vigentes = Comunicacion.objects.vigentes()
     meses = [(f"{d.year}-{d.month:02d}", date_format(d, "F Y").capitalize())
-             for d in Comunicacion.objects.dates("fecha", "month", order="DESC")]
-    urgentes = _visibles(Comunicacion.objects.select_related("area"), request.user).filter(
+             for d in vigentes.dates("fecha", "month", order="DESC")]
+    urgentes = _visibles(vigentes.select_related("area"), request.user).filter(
         urgente=True, fecha__gte=timezone.now() - timedelta(days=15))
     return render(request, "comunicaciones/historico.html", {
         "seccion": "historico",
         "comunicaciones": qs,
+        "puede_borrar": _puede_borrar_comunicaciones(request.user),
         "f": f,
         "vista": "tabla" if request.GET.get("vista") == "tabla" else "tarjetas",
         "tipos": TipoComunicacion.objects.all(),
@@ -333,6 +341,22 @@ def historico(request):
         "meses": meses,
         "urgentes": urgentes,
         "query_sin_vista": "&".join(f"{k}={v}" for k, v in f.items() if v),
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def borrar_comunicacion(request, pk):
+    if not _puede_borrar_comunicaciones(request.user):
+        return render(request, "comunicaciones/sin_permiso.html", status=403)
+    vigentes = Comunicacion.objects.vigentes()
+    comunicacion = get_object_or_404(vigentes.only("titulo", "fecha"), pk=pk)
+    if request.method == "POST":
+        vigentes.filter(pk=pk).update(borrada_en=timezone.now(), borrada_por=request.user)
+        messages.success(request, f"«{comunicacion.titulo}» se borró del Histórico.")
+        return redirect("comunicaciones:historico")
+    return render(request, "comunicaciones/borrar_comunicacion.html", {
+        "seccion": "historico", "c": comunicacion,
     })
 
 
@@ -383,14 +407,14 @@ def detalle(request, pk):
 @login_required
 def archivo_flyer(request, pk):
     """Sirve el contenido del flyer a usuarios que pueden ver la comunicación."""
-    c = get_object_or_404(_visibles(Comunicacion.objects.all(), request.user), pk=pk, flyer__gt="")
+    c = get_object_or_404(_visibles(Comunicacion.objects.vigentes(), request.user), pk=pk, flyer__gt="")
     return _respuesta_flyer(c)
 
 
 @login_required
 def ver_flyer(request, pk):
     """Compatibilidad con enlaces anteriores: registra la apertura y entrega el archivo."""
-    c = get_object_or_404(_visibles(Comunicacion.objects.all(), request.user), pk=pk)
+    c = get_object_or_404(_visibles(Comunicacion.objects.vigentes(), request.user), pk=pk)
     if not c.flyer:
         return redirect(c.get_absolute_url())
     servicios.registrar_vista(c, request, flyer=True, contar_vista=False)
@@ -405,7 +429,7 @@ def soy(request, pk):
     desde la que entra, así las siguientes veces se la reconoce sola (salvo a las administradoras,
     cuya IP solo se registra en la administración).
     """
-    c = get_object_or_404(Comunicacion, pk=pk)
+    c = get_object_or_404(Comunicacion.objects.vigentes(), pk=pk)
     elegido = request.POST.get("persona", "")
     persona = Destinatario.objects.filter(pk=elegido, activo=True).first() if elegido.isdigit() else None
     nombre = persona.nombre if persona else " ".join(request.POST.get("nombre", "").split())[:120]
@@ -422,7 +446,7 @@ def soy(request, pk):
 
 def abrir(request, token):
     """Enlace personal del correo: marca «Lo vio» y lleva al comunicado indicando quién es."""
-    r = get_object_or_404(Recepcion, token=token)
+    r = get_object_or_404(Recepcion, token=token, comunicacion__borrada_en__isnull=True)
     if not r.visto_en:
         r.visto_en = timezone.now()
         r.save(update_fields=["visto_en"])
@@ -432,7 +456,7 @@ def abrir(request, token):
 @login_required
 @require_POST
 def recordar(request, pk):
-    c = get_object_or_404(Comunicacion, pk=pk)
+    c = get_object_or_404(Comunicacion.objects.vigentes(), pk=pk)
     if not _puede_ver_seguimiento(request.user, c):
         return redirect(c.get_absolute_url())
     enviados, fallidos = servicios.recordar_pendientes(c, request)
@@ -456,7 +480,7 @@ def recordar(request, pk):
 
 @login_required
 def exportar_detalle(request, pk):
-    c = get_object_or_404(Comunicacion.objects.select_related("tipo", "area"), pk=pk)
+    c = get_object_or_404(Comunicacion.objects.vigentes().select_related("tipo", "area"), pk=pk)
     if not _puede_ver_seguimiento(request.user, c):
         return redirect(c.get_absolute_url())
     return _descarga(exportar.libro_detalle(c), XLSX, f"seguimiento_comunicacion_{c.pk}.xlsx")

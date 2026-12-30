@@ -221,6 +221,11 @@ class GrupoDestinatarios(models.Model):
         super().save(*args, **kwargs)
 
 
+class ComunicacionQuerySet(models.QuerySet):
+    def vigentes(self):
+        return self.filter(borrada_en__isnull=True)
+
+
 class Comunicacion(models.Model):
     tipo = models.ForeignKey(TipoComunicacion, on_delete=models.PROTECT, related_name="comunicaciones")
     audiencia = models.CharField("para", max_length=10, choices=Audiencia.choices, default=Audiencia.GERENCIA)
@@ -241,6 +246,13 @@ class Comunicacion(models.Model):
     lanzado_por_nombre = models.CharField(max_length=120)
     visitante_autor = models.CharField(max_length=36, blank=True, help_text="Navegador de quien la lanzó: no suma vistas")
     fecha = models.DateTimeField("fecha de lanzamiento", auto_now_add=True)
+    borrada_en = models.DateTimeField("borrada el", null=True, blank=True)
+    borrada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name="borrada por",
+    )
+
+    objects = ComunicacionQuerySet.as_manager()
 
     class Meta:
         ordering = ["-fecha"]
