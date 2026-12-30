@@ -161,7 +161,7 @@ def comunicar(request):
     for grupo in grupos_destinatarios:
         destino = teams.destino_del_grupo(grupo.pk)
         if destino:
-            destinos_teams[grupo.pk] = destino[0]
+            destinos_teams[grupo.pk] = destino.nombre
     return render(request, "comunicaciones/comunicar.html", {
         "seccion": "comunicar",
         "form": form,

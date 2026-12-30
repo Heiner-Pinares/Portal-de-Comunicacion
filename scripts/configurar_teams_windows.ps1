@@ -4,7 +4,9 @@ param(
     [int]$GrupoId,
     [Parameter(Mandatory = $true)]
     [ValidateLength(1, 100)]
-    [string]$Destino
+    [string]$Destino,
+    [ValidateSet("tarjeta", "original")]
+    [string]$Modo = "tarjeta"
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,7 +36,7 @@ try {
         $Uri.Query -cnotmatch '[?&]sig=[^&]+') {
         throw "Pegue la URL HTTPS firmada que entrega el flujo al guardarlo."
     }
-    $Json = @{ destino = $Destino; url = $Url } | ConvertTo-Json -Compress
+    $Json = @{ destino = $Destino; url = $Url; modo = $Modo.ToLowerInvariant() } | ConvertTo-Json -Compress
     [IO.File]::WriteAllText($Temp, $Json, [Text.UTF8Encoding]::new($false))
     if (Test-Path -LiteralPath $Target -PathType Leaf) {
         [IO.File]::Replace($Temp, $Target, [NullString]::Value)
@@ -51,4 +53,4 @@ finally {
     if (Test-Path -LiteralPath $Temp) { Remove-Item -LiteralPath $Temp -Force }
 }
 
-Write-Host "Teams configurado para el grupo $GrupoId en '$Destino'."
+Write-Host "Teams configurado para el grupo $GrupoId en '$Destino' con modo '$Modo'."

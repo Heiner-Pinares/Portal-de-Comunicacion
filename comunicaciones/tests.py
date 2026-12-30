@@ -75,8 +75,8 @@ class FlujoPortalTests(TestCase):
         self.assertEqual(c.recepciones.count(), personas)
         enviar.assert_called_once()
         mensaje = enviar.call_args.args[0]
-        self.assertEqual(len(list(mensaje.iter_attachments())), 1)
-        self.assertTrue(any(p.get_content_type() == "text/html" for p in mensaje.walk()))
+        self.assertEqual(list(mensaje.iter_attachments()), [])
+        self.assertIn('src="cid:', mensaje.get_body(preferencelist=("html",)).get_content())
         self.assertEqual(len(enviar.call_args.args[1]), personas)
         self.assertEqual(c.envios.get(medio__codigo=Medio.CORREO).estado, Envio.ENVIADO)
         self.assertEqual(c.envios.get(medio__codigo=Medio.WHATSAPP).estado, Envio.PENDIENTE)

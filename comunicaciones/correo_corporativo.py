@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import mimetypes
 import shlex
 import socket
 from dataclasses import dataclass
@@ -21,6 +20,7 @@ from django.db import transaction
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import Truncator
 
 from .models import Comunicacion, Envio, Medio, Recepcion
 
@@ -70,6 +70,51 @@ def _normalizar_direcciones(valores: list[str]) -> list[str]:
 def _ruta_configurada(valor: str) -> Path:
     ruta = Path(valor)
     return ruta if ruta.is_absolute() else Path(settings.BASE_DIR) / ruta
+
+
+def _leer_flyer(flyer):
+    try:
+        with flyer.open("rb") as archivo:
+            contenido = archivo.read()
+    except OSError as exc:
+        raise CorreoCorporativoError("No se pudo leer el flyer del correo.", codigo="FLYER_INACCESIBLE") from exc
+
+    if contenido.startswith(b"\x89PNG\r\n\x1a\n"):
+        return contenido, "png"
+    if contenido.startswith(b"\xff\xd8\xff"):
+        return contenido, "jpeg"
+    if contenido.startswith((b"GIF87a", b"GIF89a")):
+        return contenido, "gif"
+    if contenido.startswith(b"RIFF") and contenido[8:12] == b"WEBP":
+        return contenido, "webp"
+    raise CorreoCorporativoError("El flyer del correo debe ser una imagen válida.", codigo="FLYER_FORMATO")
+
+
+def _agregar_cuerpo(mensaje, comunicacion, url, dominio, *, codigo="", recordatorio=False):
+    resumen = Truncator(" ".join(comunicacion.mensaje.split())).chars(280)
+    imagen = None
+    if comunicacion.flyer:
+        try:
+            imagen = _leer_flyer(comunicacion.flyer)
+        except CorreoCorporativoError as exc:
+            if not recordatorio:
+                raise
+            log.warning("Recordatorio de la comunicacion %s sin flyer: %s", comunicacion.pk, exc.codigo)
+
+    cid = make_msgid(idstring="flyer", domain=dominio) if imagen else ""
+    html = render_to_string("comunicaciones/correo_corporativo.html", {
+        "c": comunicacion, "codigo": codigo, "url": url, "resumen": resumen,
+        "flyer_cid": cid[1:-1], "recordatorio": recordatorio,
+    })
+    encabezado = f"{codigo} - {comunicacion.titulo}" if codigo else comunicacion.titulo
+    texto = [encabezado, comunicacion.subtitulo, resumen, f"Ver comunicado: {url}"]
+    mensaje.set_content("\n\n".join(parte for parte in texto if parte))
+    mensaje.add_alternative(html, subtype="html")
+    if imagen:
+        contenido, subtipo = imagen
+        cuerpo_html = mensaje.get_body(preferencelist=("html",))
+        cuerpo_html.add_related(contenido, maintype="image", subtype=subtipo, cid=cid, disposition="inline")
+        cuerpo_html.set_param("type", "text/html")
 
 
 class CorreoCorporativoService:
@@ -149,34 +194,18 @@ class CorreoCorporativoService:
         copia = _normalizar_direcciones([p.correo for p in cc_personas])
         claves_para = {direccion.casefold() for direccion in para}
         copia = [direccion for direccion in copia if direccion.casefold() not in claves_para]
-        return para_personas, cc_personas, para, copia
+        return para, copia
 
     @classmethod
     def construir_mensaje(cls, comunicacion: Comunicacion) -> tuple[EmailMessage, list[str]]:
         remitente = cls._configuracion()
         comunicacion = Comunicacion.objects.select_related("tipo", "area").get(pk=comunicacion.pk)
-        para_personas, cc_personas, para, copia = cls._destinatarios(comunicacion)
+        para, copia = cls._destinatarios(comunicacion)
         codigo = f"COM-{comunicacion.pk:06d}"
         url = urljoin(
             settings.PORTAL_PUBLIC_URL.rstrip("/") + "/",
             reverse("comunicaciones:detalle", args=[comunicacion.pk]).lstrip("/"),
         ) + "?o=correo"
-        contexto = {
-            "c": comunicacion,
-            "codigo": codigo,
-            "url": url,
-            "para_personas": para_personas,
-            "cc_personas": cc_personas,
-        }
-        html = render_to_string("comunicaciones/correo_corporativo.html", contexto)
-        texto = (
-            f"{codigo} - {comunicacion.titulo}\n\n"
-            f"{comunicacion.mensaje}\n\n"
-            f"Area que comunica: {comunicacion.area.nombre}\n"
-            f"Lanzado por: {comunicacion.lanzado_por_nombre}\n"
-            f"Fecha: {timezone.localtime(comunicacion.fecha):%d/%m/%Y %H:%M}\n\n"
-            f"Ver comunicacion: {url}\n"
-        )
         dominio = remitente.rsplit("@", 1)[-1]
         mensaje = EmailMessage(policy=SMTP)
         mensaje["From"] = formataddr((settings.CORREO_REMITENTE_NOMBRE, remitente))
@@ -186,14 +215,7 @@ class CorreoCorporativoService:
         mensaje["Subject"] = f"[GFAC] {codigo} - {comunicacion.titulo}"
         mensaje["Date"] = formatdate(localtime=True)
         mensaje["Message-ID"] = make_msgid(domain=dominio)
-        mensaje.set_content(texto)
-        mensaje.add_alternative(html, subtype="html")
-        if comunicacion.flyer:
-            nombre = Path(comunicacion.flyer.name).name
-            tipo, _ = mimetypes.guess_type(nombre)
-            principal, subtipo = (tipo or "application/octet-stream").split("/", 1)
-            with comunicacion.flyer.open("rb") as archivo:
-                mensaje.add_attachment(archivo.read(), maintype=principal, subtype=subtipo, filename=nombre)
+        _agregar_cuerpo(mensaje, comunicacion, url, dominio, codigo=codigo)
         return mensaje, [*para, *copia]
 
     @classmethod
@@ -219,26 +241,14 @@ class CorreoCorporativoService:
             settings.PORTAL_PUBLIC_URL.rstrip("/") + "/",
             reverse("comunicaciones:abrir", args=[recepcion.token]).lstrip("/"),
         )
-        contexto = {
-            "c": comunicacion,
-            "enlace": enlace,
-            "persona": persona,
-            "recordatorio": True,
-        }
-        html = render_to_string("comunicaciones/correo.html", contexto)
-        texto = (
-            f"{comunicacion.titulo}\n\n"
-            f"{comunicacion.mensaje}\n\n"
-            f"Ver el comunicado: {enlace}\n"
-        )
+        dominio = remitente.rsplit("@", 1)[-1]
         mensaje = EmailMessage(policy=SMTP)
         mensaje["From"] = formataddr((settings.CORREO_REMITENTE_NOMBRE, remitente))
         mensaje["To"] = destinatarios[0]
         mensaje["Subject"] = f"Recordatorio: [GFAC] {comunicacion.titulo}"
         mensaje["Date"] = formatdate(localtime=True)
-        mensaje["Message-ID"] = make_msgid(domain=remitente.rsplit("@", 1)[-1])
-        mensaje.set_content(texto)
-        mensaje.add_alternative(html, subtype="html")
+        mensaje["Message-ID"] = make_msgid(domain=dominio)
+        _agregar_cuerpo(mensaje, comunicacion, enlace, dominio, recordatorio=True)
         return mensaje, destinatarios
 
     @classmethod

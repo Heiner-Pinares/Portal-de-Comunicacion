@@ -41,9 +41,12 @@ class TeamsTests(TestCase):
         self.enterContext(override_settings(TEAMS_CONFIG_DIR=carpeta, MEDIA_ROOT=Path(carpeta) / "media"))
         self.config = Path(carpeta) / f"teams_grupo_{self.grupo.pk}.json"
 
-    def configurar(self):
+    def configurar(self, modo=None):
+        datos = {"destino": "GFAC / Comunicaciones", "url": self.webhook}
+        if modo is not None:
+            datos["modo"] = modo
         self.config.write_text(
-            json.dumps({"destino": "GFAC / Comunicaciones", "url": self.webhook}), encoding="utf-8",
+            json.dumps(datos), encoding="utf-8",
         )
 
     def lanzar(self, **campos):
@@ -123,6 +126,45 @@ class TeamsTests(TestCase):
         envio = Envio.objects.get(medio=self.teams)
         self.assertEqual(envio.estado, Envio.ERROR)
         self.assertIn("No se pudo leer el flyer para Teams", envio.detalle)
+        opener.assert_not_called()
+
+    @patch("comunicaciones.teams.build_opener")
+    def test_modo_original_envia_los_bytes_del_flyer_intactos(self, opener):
+        self.configurar("original")
+        with BytesIO() as archivo:
+            Image.effect_noise((1050, 1400), 90).save(archivo, format="PNG")
+            original = archivo.getvalue()
+        self.assertGreater(len(original), MAX_BYTES_SOLICITUD)
+        cliente_http = opener.return_value
+        cliente_http.open.return_value.__enter__.return_value.status = 202
+        self.lanzar(
+            titulo="Mantenimiento <GFAC>", mensaje="Información & detalle\nSegunda línea",
+            flyer=SimpleUploadedFile("flyer.png", original, content_type="image/png"),
+        )
+
+        envio = Envio.objects.get(medio=self.teams)
+        self.assertIsNotNone(envio.fecha_envio)
+        mensaje = json.loads(cliente_http.open.call_args.args[0].data)
+        cuerpo = mensaje["body"]["content"]
+        self.assertIn("Mantenimiento &lt;GFAC&gt;", cuerpo)
+        self.assertIn("Información &amp; detalle<br>Segunda línea", cuerpo)
+        self.assertIn(envio.comunicacion.get_absolute_url() + "?o=teams", cuerpo)
+        flyer = mensaje["hostedContents"][0]
+        self.assertEqual(flyer["contentType"], "image/png")
+        self.assertIn(f'../hostedContents/{flyer["@microsoft.graph.temporaryId"]}/$value', cuerpo)
+        self.assertEqual(b64decode(flyer["contentBytes"], validate=True), original)
+
+    @patch("comunicaciones.teams.MAX_BYTES_ORIGINAL", 70)
+    @patch("comunicaciones.teams.build_opener")
+    def test_flyer_mayor_al_limite_no_se_reduce_en_modo_original(self, opener):
+        self.configurar("original")
+        with BytesIO() as archivo:
+            Image.new("RGB", (64, 64)).save(archivo, format="JPEG")
+            original = archivo.getvalue()
+        self.lanzar(flyer=SimpleUploadedFile("flyer.jpg", original, content_type="image/jpeg"))
+        envio = Envio.objects.get(medio=self.teams)
+        self.assertEqual(envio.estado, Envio.ERROR)
+        self.assertIn("supera los 4 MB", envio.detalle)
         opener.assert_not_called()
 
     @patch("comunicaciones.teams.build_opener")

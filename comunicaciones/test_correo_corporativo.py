@@ -1,5 +1,7 @@
 import socket
 import tempfile
+from email import policy
+from email.parser import BytesParser
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -21,6 +23,8 @@ from .models import Area, Audiencia, Comunicacion, Destinatario, Envio, GrupoDes
 
 
 class CorreoCorporativoTests(TestCase):
+    flyer_png = b"\x89PNG\r\n\x1a\ncontenido"
+
     def setUp(self):
         self.temporal = tempfile.TemporaryDirectory()
         carpeta = Path(self.temporal.name)
@@ -39,6 +43,7 @@ class CorreoCorporativoTests(TestCase):
             CORREO_REMITENTE_NOMBRE="Portal GFAC",
             CORREO_REMITENTE_EMAIL="portal-gfac@claro.com.pe",
             PORTAL_PUBLIC_URL="https://portal-gfac.claro.pe",
+            MEDIA_ROOT=carpeta / "media",
         )
         self.config.enable()
         self.area = Area.objects.create(nombre="Control y Mejoras", nombre_corto="Control")
@@ -63,7 +68,7 @@ class CorreoCorporativoTests(TestCase):
         self.comunicacion = Comunicacion.objects.create(
             tipo=self.tipo, audiencia=Audiencia.GERENCIA, area=self.area, titulo="Cambio controlado",
             mensaje="Se actualizó el procedimiento.", lanzado_por_nombre="Equipo GFAC",
-            flyer=SimpleUploadedFile("flyer.png", b"\x89PNG\r\n\x1a\ncontenido"),
+            flyer=SimpleUploadedFile("flyer.png", self.flyer_png),
         )
         Recepcion.objects.create(comunicacion=self.comunicacion, destinatario=self.directa, recibio_por=ROL_PARA)
         Recepcion.objects.create(comunicacion=self.comunicacion, destinatario=self.copia, recibio_por=ROL_CC)
@@ -92,7 +97,34 @@ class CorreoCorporativoTests(TestCase):
         contenidos = [p.get_content() for p in mensaje.walk() if p.get_content_type() in ("text/plain", "text/html")]
         self.assertTrue(any("https://portal-gfac.claro.pe/historico/" in c for c in contenidos))
         self.assertTrue(any("PORTAL DE COMUNICACIONES" in c for c in contenidos))
-        self.assertEqual(len(list(mensaje.iter_attachments())), 1)
+        recibido = BytesParser(policy=policy.default).parsebytes(mensaje.as_bytes())
+        self.assertEqual(recibido.get_content_type(), "multipart/alternative")
+        plano, relacionado = list(recibido.iter_parts())
+        self.assertEqual(plano.get_content_type(), "text/plain")
+        self.assertEqual(relacionado.get_content_type(), "multipart/related")
+        html, imagen = list(relacionado.iter_parts())
+        self.assertEqual(imagen.get_content_type(), "image/png")
+        self.assertEqual(imagen.get_content_disposition(), "inline")
+        self.assertEqual(imagen.get_payload(decode=True), self.flyer_png)
+        self.assertIsNone(imagen.get_filename())
+        self.assertEqual(list(recibido.iter_attachments()), [])
+        enlace_cid = f'src="cid:{imagen["Content-ID"][1:-1]}"'
+        cuerpo = html.get_content()
+        self.assertLess(cuerpo.index("<h1"), cuerpo.index(enlace_cid))
+        self.assertLess(cuerpo.index(enlace_cid), cuerpo.index(self.comunicacion.mensaje))
+
+    def test_detalle_breve_y_enlace_con_o_sin_flyer(self):
+        self.comunicacion.mensaje = "Aviso breve. " + "Más detalles del cambio. " * 30 + "Final del comunicado."
+        self.comunicacion.flyer = ""
+        self.comunicacion.save(update_fields=["mensaje", "flyer"])
+        mensaje, _ = CorreoCorporativoService.construir_mensaje(self.comunicacion)
+        plano = mensaje.get_body(preferencelist=("plain",)).get_content()
+        html = mensaje.get_body(preferencelist=("html",)).get_content()
+        for cuerpo in (plano, html):
+            self.assertIn("Aviso breve.", cuerpo)
+            self.assertNotIn("Final del comunicado.", cuerpo)
+            self.assertIn("https://portal-gfac.claro.pe/historico/", cuerpo)
+        self.assertNotIn("cid:", html)
 
     def test_recordatorio_usa_sendmail_y_enlace_personal(self):
         recepcion = self.comunicacion.recepciones.get(destinatario=self.directa)
@@ -101,10 +133,22 @@ class CorreoCorporativoTests(TestCase):
         self.assertEqual(sobre, [self.directa.correo])
         self.assertIn(f"/c/{recepcion.token}/", mensaje.get_body(preferencelist=("plain",)).get_content())
         self.assertEqual(len(list(mensaje.iter_attachments())), 0)
+        html = mensaje.get_body(preferencelist=("html",)).get_content()
+        self.assertIn(f"/c/{recepcion.token}/", html)
+        self.assertIn('src="cid:', html)
         with patch.object(CorreoCorporativoService, "_enviar_sendmail", return_value=0) as enviar:
             resultado = CorreoCorporativoService.enviar_recordatorio(self.comunicacion, recepcion)
         self.assertTrue(resultado.aceptado)
         enviar.assert_called_once()
+
+    def test_recordatorio_con_flyer_inaccesible_conserva_su_enlace(self):
+        self.comunicacion.flyer = "flyers/faltante.png"
+        self.comunicacion.save(update_fields=["flyer"])
+        recepcion = self.comunicacion.recepciones.get(destinatario=self.directa)
+        mensaje, _ = CorreoCorporativoService.construir_recordatorio(self.comunicacion, recepcion)
+        html = mensaje.get_body(preferencelist=("html",)).get_content()
+        self.assertIn(f"/c/{recepcion.token}/", html)
+        self.assertNotIn("cid:", html)
 
     def test_recordatorio_fallido_no_se_contabiliza(self):
         error = CorreoCorporativoError("No disponible", codigo="SSH_INACCESIBLE")

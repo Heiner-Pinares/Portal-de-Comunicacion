@@ -186,7 +186,7 @@ El portal no abre WhatsApp, porque en la red corporativa puede estar bloqueado. 
 
 En «¿Para quién es?» se muestran las personas activas cargadas en el portal, con su cargo, área y correo. Para cada una se elige **Para**, **CC** o **No enviar**. El navegador solo envía identificadores de personas: el servidor vuelve a consultar las direcciones en la base de datos, valida su formato, elimina duplicados y evita repetir en CC una dirección que ya está en Para.
 
-El mensaje incluye texto plano, HTML compatible con Outlook, `Date`, `Message-ID`, un código `COM-000001`, enlace basado en `PORTAL_PUBLIC_URL` y el flyer adjunto cuando existe. Se entrega ejecutando `sendmail -i` en el servidor corporativo mediante Paramiko. Solo se considera aceptado cuando sendmail devuelve código 0; esto no confirma la entrega final en Outlook.
+El mensaje incluye texto plano, HTML compatible con Outlook, `Date`, `Message-ID`, un código `COM-000001` y enlace basado en `PORTAL_PUBLIC_URL`. Cuando hay flyer, aparece dentro del cuerpo del correo con un resumen breve debajo. Se entrega ejecutando `sendmail -i` en el servidor corporativo mediante Paramiko. Solo se considera aceptado cuando sendmail devuelve código 0; esto no confirma la entrega final en Outlook.
 
 El correo queda desactivado inicialmente. En PowerShell como administrador, desde la carpeta del portal:
 
@@ -340,6 +340,36 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\configurar_te
 4. Lanza un comunicado de prueba seleccionando **Microsoft Teams**. Si Power Automate acepta la solicitud, abre el canal o chat y comprueba que llegó la tarjeta. Al pulsar **Ya está publicado en Teams** en el portal, queda registrada la confirmación. Si el flujo aceptó la solicitud pero la tarjeta no apareció, revisa el historial de ejecuciones antes de repetir el envío.
 
 Para actualizar una instalación existente, carga su configuración persistente de Windows antes de ejecutar `manage.py migrate` y `manage.py collectstatic --noinput`. Luego ejecuta `portal.cmd restart`.
+
+### Enviar el flyer en su resolución original
+
+Este modo publica el título, el mensaje y la imagen como una publicación de Teams con contenido alojado por Teams. El portal entrega los bytes originales del PNG o JPG de hasta **4 MB** y el cliente de Teams ajusta el tamaño de la vista al espacio disponible. Se usa un flujo separado para que puedas probarlo con un grupo de prueba.
+
+1. En Power Automate crea un flujo con el desencadenador **Cuando se recibe una solicitud HTTP**. Para la integración por URL firmada, elige **Cualquiera** si la organización permite esa opción. Puedes usar este esquema del cuerpo:
+
+   ```json
+   {
+     "type": "object",
+     "required": ["body"],
+     "properties": {
+       "body": { "type": "object" },
+       "hostedContents": { "type": "array" }
+     }
+   }
+   ```
+
+2. Agrega la acción **Enviar una solicitud HTTP de Microsoft Graph** del conector **Microsoft Teams**. Usa una conexión corporativa con permiso para publicar en el destino. Elige método **POST**, tipo de contenido **application/json** y, en **Cuerpo → Expresión**, escribe `string(triggerBody())`. En **URI** usa un destino fijo:
+
+   - Para un canal, `https://graph.microsoft.com/v1.0/teams/{idEquipo}/channels/{idCanal}/messages`. Puedes obtener estos IDs con las acciones **Listar equipos unidos** y **Listar canales** del conector.
+   - Para un chat, `https://graph.microsoft.com/v1.0/me/chats/{idChat}/messages`. Usa el ID de **Listar chats** de la misma conexión.
+
+3. Guarda el flujo y copia la URL firmada del desencadenador. Configura el ID real del grupo en Windows y pega la URL cuando el script la pida:
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\configurar_teams_windows.ps1" -GrupoId 12 -Destino "GFAC / Canal de pruebas" -Modo original
+   ```
+
+4. Lanza un comunicado de prueba con el flyer adjunto. Comprueba que la acción de Graph se complete en el historial de ejecuciones y que Teams muestre la imagen. La [documentación de Graph](https://learn.microsoft.com/en-us/graph/api/chatmessage-post?view=graph-rest-1.0#example-6-send-inline-images-along-with-the-message) describe el envío como imagen alojada en el mensaje.
 
 ## Biblioteca de SharePoint (landing)
 
